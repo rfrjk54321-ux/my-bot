@@ -72,7 +72,7 @@ async def lock(ctx):
     overwrite = ctx.channel.overwrites_for(ctx.guild.default_role)
     overwrite.send_messages = False
     await ctx.channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
-    await ctx.send("اسكتو")
+    await ctx.send("اسكت انت وياه")
 
 
 @bot.command(name="فتح")
