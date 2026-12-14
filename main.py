@@ -11,7 +11,7 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="$", intents=intents)
 
-OWNER_ID = 123456789012345678  # ايديك انت
+OWNER_ID = 1335837975300542554  # ايديك انت
 
 dot_count = {}
 
@@ -159,7 +159,7 @@ class ApproveView(discord.ui.View):
 
     @discord.ui.button(label="رفض", style=discord.ButtonStyle.danger, emoji="❌")
     async def reject(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id != OWNER_ID:s_wyf
+        if interaction.user.id != OWNER_ID:1335837975300542554
             return await interaction.response.send_message("مو لك.", ephemeral=True)
         await interaction.response.edit_message(content=f"❌ تم رفض ستيكر **{self.name}**", view=None)
 
