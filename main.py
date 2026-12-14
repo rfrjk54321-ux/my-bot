@@ -143,7 +143,7 @@ class ApproveView(discord.ui.View):
 
     @discord.ui.button(label="قبول", style=discord.ButtonStyle.success, emoji="✅")
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id != OWNER_ID:
+        if interaction.user.id != OWNER_ID:s_wyf
             return await interaction.response.send_message("مو لك.", ephemeral=True)
         try:
             file = discord.File(io.BytesIO(self.image_bytes), filename="sticker.png")
@@ -159,7 +159,7 @@ class ApproveView(discord.ui.View):
 
     @discord.ui.button(label="رفض", style=discord.ButtonStyle.danger, emoji="❌")
     async def reject(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id != OWNER_ID:
+        if interaction.user.id != OWNER_ID:s_wyf
             return await interaction.response.send_message("مو لك.", ephemeral=True)
         await interaction.response.edit_message(content=f"❌ تم رفض ستيكر **{self.name}**", view=None)
 
@@ -174,7 +174,7 @@ async def sticker(ctx, *, name="sticker"):
         return await ctx.send("الصورة كبيرة، لازم تكون أقل من 512KB.")
 
     image_bytes = await attachment.read()
-    owner = await bot.fetch_user(s_wyf)
+    owner = await bot.fetch_user(OWNER_ID)
 
     view = ApproveView(ctx.guild, name, image_bytes, ctx.author)
     await owner.send(
