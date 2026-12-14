@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 import discord
 from discord.ext import commands
 
@@ -8,9 +9,44 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="$", intents=intents)
 
+dot_count = {}
+
 @bot.event
 async def on_ready():
     print(f"البوت شغال: {bot.user}")
+
+@bot.event
+async def on_message(message):
+    if message.author.bot:
+        return
+
+    if message.content.strip() == ".":
+        uid = message.author.id
+        step = dot_count.get(uid, 0)
+
+        if step == 0:
+            await message.channel.send(f"نقطه من شخص عسل {message.author.mention}")
+            dot_count[uid] = 1
+
+        elif step == 1:
+            await message.channel.send(f"ياجعل هاطلة ماتغيب {message.author.mention}")
+            dot_count[uid] = 2
+
+        elif step == 2:
+            await message.channel.send(f"يبوي هد لا اعطيك تايم {message.author.mention}")
+            dot_count[uid] = 3
+
+        else:
+            await message.channel.send(
+                f"انا مو قلت لك اذا كتبت نقطه بيجيك تايم؟ يالله خذ ثلاث دقايق رح وتعال {message.author.mention}"
+            )
+            try:
+                await message.author.timeout(timedelta(minutes=3), reason="نقطه")
+            except discord.Forbidden:
+                await message.channel.send("ما أقدر أعطيه تايم، رتبتي أقل منه أو ما عندي صلاحية.")
+            dot_count[uid] = 0
+
+    await bot.process_commands(message)
 
 @bot.command()
 @commands.has_permissions(manage_channels=True)
