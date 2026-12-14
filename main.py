@@ -2,6 +2,7 @@ import os
 import io
 import asyncio
 from datetime import timedelta
+import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -212,41 +213,66 @@ async def sticker(ctx, *, name="sticker"):
 
 class StickerNameModal(discord.ui.Modal, title="طلب ستيكر"):
     sticker_name = discord.ui.TextInput(label="اسم الستيكر", max_length=30)
+    image_url = discord.ui.TextInput(
+        label="رابط الصورة (اختياري)",
+        placeholder="الصق الرابط هنا، أو اتركه فاضي وأرسل الصورة",
+        required=False,
+        max_length=500,
+    )
 
     async def on_submit(self, interaction: discord.Interaction):
-        await interaction.response.send_message(
-            f"✅ تمام، الاسم **{self.sticker_name.value}**.\nأرسل الحين الصورة (PNG أقل من 512KB) هنا في القناة خلال دقيقة.",
-            ephemeral=True,
-        )
+        name = self.sticker_name.value
+        url = self.image_url.value.strip()
+        image_bytes = None
 
-        def check(m):
-            return (
-                m.author.id == interaction.user.id
-                and m.channel.id == interaction.channel.id
-                and m.attachments
+        if url:
+            await interaction.response.defer(ephemeral=True)
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(url) as resp:
+                        if resp.status != 200:
+                            return await interaction.followup.send("ما قدرت أحمّل الصورة من الرابط.", ephemeral=True)
+                        image_bytes = await resp.read()
+            except Exception:
+                return await interaction.followup.send("الرابط غير صحيح.", ephemeral=True)
+
+            if len(image_bytes) > 512 * 1024:
+                return await interaction.followup.send("الصورة كبيرة، لازم تكون أقل من 512KB.", ephemeral=True)
+        else:
+            await interaction.response.send_message(
+                f"✅ تمام، الاسم **{name}**.\nأرسل الحين الصورة (PNG أقل من 512KB) هنا في القناة خلال دقيقة.",
+                ephemeral=True,
             )
 
-        try:
-            msg = await interaction.client.wait_for("message", check=check, timeout=60)
-        except asyncio.TimeoutError:
-            return await interaction.followup.send("انتهى الوقت، اضغط الزر وحاول مرة ثانية.", ephemeral=True)
+            def check(m):
+                return (
+                    m.author.id == interaction.user.id
+                    and m.channel.id == interaction.channel.id
+                    and m.attachments
+                )
 
-        attachment = msg.attachments[0]
-        if attachment.size > 512 * 1024:
-            return await interaction.followup.send("الصورة كبيرة، لازم تكون أقل من 512KB.", ephemeral=True)
+            try:
+                msg = await interaction.client.wait_for("message", check=check, timeout=60)
+            except asyncio.TimeoutError:
+                return await interaction.followup.send("انتهى الوقت، اضغط الزر وحاول مرة ثانية.", ephemeral=True)
 
-        image_bytes = await attachment.read()
+            attachment = msg.attachments[0]
+            if attachment.size > 512 * 1024:
+                return await interaction.followup.send("الصورة كبيرة، لازم تكون أقل من 512KB.", ephemeral=True)
+
+            image_bytes = await attachment.read()
+            try:
+                await msg.delete()
+            except discord.HTTPException:
+                pass
+
         owner = await interaction.client.fetch_user(OWNER_ID)
-        view = ApproveView(interaction.guild, self.sticker_name.value, image_bytes, interaction.user)
+        view = ApproveView(interaction.guild, name, image_bytes, interaction.user)
         await owner.send(
-            content=f"طلب ستيكر جديد من {interaction.user} باسم **{self.sticker_name.value}**",
+            content=f"طلب ستيكر جديد من {interaction.user} باسم **{name}**",
             file=discord.File(io.BytesIO(image_bytes), filename="preview.png"),
             view=view,
         )
-        try:
-            await msg.delete()
-        except discord.HTTPException:
-            pass
         await interaction.followup.send("✅ تم إرسال طلبك للأونر.", ephemeral=True)
 
 
@@ -276,7 +302,7 @@ async def sticker_setup(interaction: discord.Interaction):
         title="طلبات الستيكر",
         description=(
             "تبي ستيكر جديد في السيرفر؟\n\n"
-            "اضغط على زر « طلب ستيكر » واكتب الاسم ثم أرسل الصورة حتى تصل للإدارة\n\n\n"
+            "اضغط على زر « طلب ستيكر » واكتب الاسم ثم أرسل الصورة أو الرابط حتى تصل للإدارة\n\n\n"
             "نتمنى منكم عدم إرسال أي شي غير طلبات الستيكر"
         ),
         color=RED,
