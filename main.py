@@ -1,4 +1,6 @@
 import os
+import io
+import asyncio
 from datetime import timedelta
 import discord
 from discord.ext import commands
@@ -9,11 +11,15 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="$", intents=intents)
 
+OWNER_ID = 123456789012345678  # ايديك انت
+
 dot_count = {}
+
 
 @bot.event
 async def on_ready():
     print(f"البوت شغال: {bot.user}")
+
 
 @bot.event
 async def on_message(message):
@@ -48,7 +54,10 @@ async def on_message(message):
 
     await bot.process_commands(message)
 
-@bot.command()
+
+# ---------------- أوامر الإدارة ----------------
+
+@bot.command(name="قفل")
 @commands.has_permissions(manage_channels=True)
 async def lock(ctx):
     overwrite = ctx.channel.overwrites_for(ctx.guild.default_role)
@@ -56,7 +65,8 @@ async def lock(ctx):
     await ctx.channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
     await ctx.send("🔒 تم قفل الشات")
 
-@bot.command()
+
+@bot.command(name="فتح")
 @commands.has_permissions(manage_channels=True)
 async def unlock(ctx):
     overwrite = ctx.channel.overwrites_for(ctx.guild.default_role)
@@ -64,16 +74,115 @@ async def unlock(ctx):
     await ctx.channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
     await ctx.send("🔓 تم فتح الشات")
 
+
+@bot.command(name="حذف", aliases=["مسح"])
+@commands.has_permissions(manage_messages=True)
+async def clear(ctx, amount: int):
+    if amount < 1 or amount > 100:
+        return await ctx.send("اكتب رقم من 1 إلى 100.")
+    deleted = await ctx.channel.purge(limit=amount + 1)
+    msg = await ctx.send(f"🧹 تم مسح {len(deleted) - 1} رسالة")
+    await asyncio.sleep(3)
+    await msg.delete()
+
+
+@bot.command(name="تايم")
+@commands.has_permissions(moderate_members=True)
+async def timeout(ctx, member: discord.Member, minutes: int, *, reason=None):
+    try:
+        await member.timeout(timedelta(minutes=minutes), reason=reason)
+        await ctx.send(f"⏳ تم إعطاء {member.mention} تايم أوت لمدة {minutes} دقيقة")
+    except discord.Forbidden:
+        await ctx.send("ما أقدر، رتبتي أقل منه أو ما عندي صلاحية.")
+
+
+@bot.command(name="فك_تايم")
+@commands.has_permissions(moderate_members=True)
+async def untimeout(ctx, member: discord.Member):
+    try:
+        await member.timeout(None)
+        await ctx.send(f"✅ تم فك التايم أوت عن {member.mention}")
+    except discord.Forbidden:
+        await ctx.send("ما أقدر، رتبتي أقل منه أو ما عندي صلاحية.")
+
+
 @bot.command()
 @commands.has_permissions(kick_members=True)
 async def kick(ctx, member: discord.Member, *, reason=None):
     await member.kick(reason=reason)
     await ctx.send(f"👢 تم طرد {member.mention}")
 
+
 @bot.command()
 @commands.has_permissions(ban_members=True)
 async def ban(ctx, member: discord.Member, *, reason=None):
     await member.ban(reason=reason)
     await ctx.send(f"🔨 تم حظر {member.mention}")
+
+
+@bot.command()
+@commands.has_permissions(ban_members=True)
+async def unban(ctx, user_id: int):
+    try:
+        user = await bot.fetch_user(user_id)
+        await ctx.guild.unban(user)
+        await ctx.send(f"✅ تم فك الحظر عن {user}")
+    except discord.NotFound:
+        await ctx.send("ما لقيت هذا الشخص في قائمة المحظورين.")
+
+
+# ---------------- نظام الستيكر ----------------
+
+class ApproveView(discord.ui.View):
+    def __init__(self, guild, name, image_bytes, requester):
+        super().__init__(timeout=None)
+        self.guild = guild
+        self.name = name
+        self.image_bytes = image_bytes
+        self.requester = requester
+
+    @discord.ui.button(label="قبول", style=discord.ButtonStyle.success, emoji="✅")
+    async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != OWNER_ID:
+            return await interaction.response.send_message("مو لك.", ephemeral=True)
+        try:
+            file = discord.File(io.BytesIO(self.image_bytes), filename="sticker.png")
+            await self.guild.create_sticker(
+                name=self.name,
+                description=f"طلب {self.requester}",
+                emoji="✨",
+                file=file,
+            )
+            await interaction.response.edit_message(content=f"✅ تمت إضافة ستيكر **{self.name}**", view=None)
+        except Exception as e:
+            await interaction.response.send_message(f"صار خطأ: {e}", ephemeral=True)
+
+    @discord.ui.button(label="رفض", style=discord.ButtonStyle.danger, emoji="❌")
+    async def reject(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != OWNER_ID:
+            return await interaction.response.send_message("مو لك.", ephemeral=True)
+        await interaction.response.edit_message(content=f"❌ تم رفض ستيكر **{self.name}**", view=None)
+
+
+@bot.command()
+async def sticker(ctx, *, name="sticker"):
+    if not ctx.message.attachments:
+        return await ctx.send("أرفق صورة مع الأمر. مثال: `$sticker اسم` وحط الصورة معه.")
+
+    attachment = ctx.message.attachments[0]
+    if attachment.size > 512 * 1024:
+        return await ctx.send("الصورة كبيرة، لازم تكون أقل من 512KB.")
+
+    image_bytes = await attachment.read()
+    owner = await bot.fetch_user(s_wyf)
+
+    view = ApproveView(ctx.guild, name, image_bytes, ctx.author)
+    await owner.send(
+        content=f"طلب ستيكر جديد من {ctx.author} باسم **{name}**",
+        file=discord.File(io.BytesIO(image_bytes), filename="preview.png"),
+        view=view,
+    )
+    await ctx.send("✅ تم إرسال طلبك للأونر.")
+
 
 bot.run(os.environ["TOKEN"])
