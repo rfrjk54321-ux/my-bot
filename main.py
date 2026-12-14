@@ -1,5 +1,6 @@
 import os
 import io
+import random
 import asyncio
 from datetime import timedelta
 import aiohttp
@@ -17,6 +18,17 @@ OWNER_ID = 1335837975300542554  # ايديك انت
 RED = 0xE02B2B
 
 dot_count = {}
+DOT_TIMEOUT_MINUTES = 3  # مدة التايم
+
+dot_replies = [
+    "يلبى الحلو اللي ينقط … {user}",
+    "النقطه منك تكفي {user}",
+    "النقطه وصلت ياحلو/ه {user}",
+    "وصل وصل اللي يبي يحلي شاتكم {user}",
+    "نقطه؟ وبعدين رح الله يحفضك {user}",
+    "ذي نقطه ولا لفت انتباه؟ {user}",
+    "يجماعه عطوه كلام حلو محتاج/ه {user}",
+]
 
 
 @bot.event
@@ -35,28 +47,29 @@ async def on_message(message):
     if message.author.bot:
         return
 
+    # ----- رد مياو -----
+    if "مياو" in message.content:
+        await message.reply("احذف احذف لاحد يشوفك هههههههه")
+
+    # ----- النقطة -----
     if message.content.strip() == ".":
         uid = message.author.id
-        step = dot_count.get(uid, 0)
+        count = dot_count.get(uid, 0) + 1
+        dot_count[uid] = count
 
-        if step == 0:
-            await message.channel.send(f"نقطه من شخص عسل {message.author.mention}")
-            dot_count[uid] = 1
+        if count <= 4:
+            reply = random.choice(dot_replies).format(user=message.author.mention)
+            await message.channel.send(reply)
 
-        elif step == 1:
-            await message.channel.send(f"ياجعل هاطلة ماتغيب {message.author.mention}")
-            dot_count[uid] = 2
-
-        elif step == 2:
+        elif count == 5:
             await message.channel.send(f"يبوي هد لا اعطيك تايم {message.author.mention}")
-            dot_count[uid] = 3
 
         else:
             await message.channel.send(
-                f"انا مو قلت لك اذا كتبت نقطه بيجيك تايم؟ يالله خذ ثلاث دقايق رح وتعال {message.author.mention}"
+                f"انا ماقلت لك اذا عدتها بيجيك تايم؟ يالله خذ {DOT_TIMEOUT_MINUTES} دقايق رح وتعال {message.author.mention}"
             )
             try:
-                await message.author.timeout(timedelta(minutes=3), reason="نقطه")
+                await message.author.timeout(timedelta(minutes=DOT_TIMEOUT_MINUTES), reason="نقطه")
             except discord.Forbidden:
                 await message.channel.send("ما أقدر أعطيه تايم، رتبتي أقل منه أو ما عندي صلاحية.")
             dot_count[uid] = 0
@@ -81,7 +94,7 @@ async def unlock(ctx):
     overwrite = ctx.channel.overwrites_for(ctx.guild.default_role)
     overwrite.send_messages = None
     await ctx.channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
-    await ctx.send("يالله تكلمو")
+    await ctx.send("تكلمو")
 
 
 @bot.command(name="حذف", aliases=["مسح"])
@@ -126,7 +139,7 @@ async def kick(ctx, member: discord.Member, *, reason=None):
 @commands.has_permissions(ban_members=True)
 async def ban(ctx, member: discord.Member, *, reason=None):
     await member.ban(reason=reason)
-    await ctx.send(f"🔨 تم حظر {member.mention}")
+    await ctx.send(f"يحرام تخيل اخذ باند هههههههههههه {member.mention}")
 
 
 @bot.command()
@@ -135,7 +148,7 @@ async def unban(ctx, user_id: int):
     try:
         user = await bot.fetch_user(user_id)
         await ctx.guild.unban(user)
-        await ctx.send(f"✅ تم فك الحظر عن {user}")
+        await ctx.send(f"فكينا عوقه {user}")
     except discord.NotFound:
         await ctx.send("ما لقيت هذا الشخص في قائمة المحظورين.")
 
@@ -222,8 +235,8 @@ async def sticker(ctx, *, name="sticker"):
 class StickerNameModal(discord.ui.Modal, title="طلب ستيكر"):
     sticker_name = discord.ui.TextInput(label="اسم الستيكر", max_length=30)
     image_url = discord.ui.TextInput(
-        label="رابط الصورة ",
-        placeholder="الصق الرابط هنا، ",
+        label="رابط الصوره ",
+        placeholder="الصق الرابط هنا",
         required=False,
         max_length=500,
     )
