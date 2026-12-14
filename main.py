@@ -72,7 +72,7 @@ async def lock(ctx):
     overwrite = ctx.channel.overwrites_for(ctx.guild.default_role)
     overwrite.send_messages = False
     await ctx.channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
-    await ctx.send("🔒 تم قفل الشات")
+    await ctx.send("اسكتو")
 
 
 @bot.command(name="فتح")
@@ -81,7 +81,7 @@ async def unlock(ctx):
     overwrite = ctx.channel.overwrites_for(ctx.guild.default_role)
     overwrite.send_messages = None
     await ctx.channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
-    await ctx.send("🔓 تم فتح الشات")
+    await ctx.send("يالله تكلمو")
 
 
 @bot.command(name="حذف", aliases=["مسح"])
