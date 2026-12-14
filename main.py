@@ -215,7 +215,7 @@ class StickerNameModal(discord.ui.Modal, title="طلب ستيكر"):
     sticker_name = discord.ui.TextInput(label="اسم الستيكر", max_length=30)
     image_url = discord.ui.TextInput(
         label="رابط الصورة (اختياري)",
-        placeholder="الصق الرابط هنا، أو اتركه فاضي وأرسل الصورة",
+        placeholder="الصق الرابط هنا، ",
         required=False,
         max_length=500,
     )
