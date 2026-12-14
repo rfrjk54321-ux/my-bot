@@ -20,6 +20,10 @@ RED = 0xE02B2B
 dot_count = {}
 DOT_TIMEOUT_MINUTES = 3  # مدة التايم
 
+spam_track = {}  # {user_id: (آخر رسالة, عدد التكرار)}
+SPAM_LIMIT = 4
+SPAM_TIMEOUT_MINUTES = 5
+
 dot_replies = [
     "يلبى الحلو اللي ينقط … {user}",
     "النقطه منك تكفي {user}",
@@ -46,6 +50,27 @@ async def on_ready():
 async def on_message(message):
     if message.author.bot:
         return
+
+    # ----- مضاد السبام -----
+    if message.guild and not message.author.guild_permissions.administrator:
+        content = message.content.strip().lower()
+        if content and content != ".":
+            last, count = spam_track.get(message.author.id, ("", 0))
+            count = count + 1 if content == last else 1
+            spam_track[message.author.id] = (content, count)
+
+            if count >= SPAM_LIMIT:
+                spam_track[message.author.id] = ("", 0)
+                try:
+                    await message.author.timeout(
+                        timedelta(minutes=SPAM_TIMEOUT_MINUTES), reason="سبام"
+                    )
+                    await message.channel.send(
+                        f"🚫 {message.author.mention} سبام! أخذ تايم أوت {SPAM_TIMEOUT_MINUTES} دقايق."
+                    )
+                except discord.Forbidden:
+                    pass
+                return
 
     # ----- رد مياو -----
     if "مياو" in message.content:
@@ -85,7 +110,7 @@ async def lock(ctx):
     overwrite = ctx.channel.overwrites_for(ctx.guild.default_role)
     overwrite.send_messages = False
     await ctx.channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
-    await ctx.send("اسكت انت وياه")
+    await ctx.send("اسكتو")
 
 
 @bot.command(name="فتح")
@@ -139,7 +164,7 @@ async def kick(ctx, member: discord.Member, *, reason=None):
 @commands.has_permissions(ban_members=True)
 async def ban(ctx, member: discord.Member, *, reason=None):
     await member.ban(reason=reason)
-    await ctx.send(f"يحرام تخيل اخذ باند هههههههههههه {member.mention}")
+    await ctx.send(f"يحراام اضحكو عليه اخذ باند ههههههههههههه{member.mention}")
 
 
 @bot.command()
@@ -148,7 +173,7 @@ async def unban(ctx, user_id: int):
     try:
         user = await bot.fetch_user(user_id)
         await ctx.guild.unban(user)
-        await ctx.send(f"فكينا عوقه {user}")
+        await ctx.send(f"فكينا عوقه ")
     except discord.NotFound:
         await ctx.send("ما لقيت هذا الشخص في قائمة المحظورين.")
 
@@ -235,7 +260,7 @@ async def sticker(ctx, *, name="sticker"):
 class StickerNameModal(discord.ui.Modal, title="طلب ستيكر"):
     sticker_name = discord.ui.TextInput(label="اسم الستيكر", max_length=30)
     image_url = discord.ui.TextInput(
-        label="رابط الصوره ",
+        label="رابط الصورة ",
         placeholder="الصق الرابط هنا",
         required=False,
         max_length=500,
