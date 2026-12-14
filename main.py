@@ -3,6 +3,7 @@ import io
 import asyncio
 from datetime import timedelta
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 intents = discord.Intents.default()
@@ -12,8 +13,15 @@ intents.message_content = True
 bot = commands.Bot(command_prefix="$", intents=intents)
 
 OWNER_ID = 1335837975300542554  # ايديك انت
+RED = 0xE02B2B
 
 dot_count = {}
+
+
+@bot.event
+async def setup_hook():
+    bot.add_view(StickerPanel())
+    await bot.tree.sync()
 
 
 @bot.event
@@ -131,6 +139,21 @@ async def unban(ctx, user_id: int):
         await ctx.send("ما لقيت هذا الشخص في قائمة المحظورين.")
 
 
+@bot.command(name="فك_الكل", aliases=["unbanall"])
+@commands.has_permissions(administrator=True)
+async def unban_all(ctx):
+    msg = await ctx.send("⏳ جاري فك الحظر عن الكل...")
+    count = 0
+    async for entry in ctx.guild.bans(limit=None):
+        try:
+            await ctx.guild.unban(entry.user)
+            count += 1
+            await asyncio.sleep(0.5)
+        except discord.HTTPException:
+            pass
+    await msg.edit(content=f"✅ تم فك الحظر عن {count} شخص")
+
+
 # ---------------- نظام الستيكر ----------------
 
 class ApproveView(discord.ui.View):
@@ -143,7 +166,7 @@ class ApproveView(discord.ui.View):
 
     @discord.ui.button(label="قبول", style=discord.ButtonStyle.success, emoji="✅")
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id != OWNER_ID:s_wyf
+        if interaction.user.id != OWNER_ID:
             return await interaction.response.send_message("مو لك.", ephemeral=True)
         try:
             file = discord.File(io.BytesIO(self.image_bytes), filename="sticker.png")
@@ -159,7 +182,7 @@ class ApproveView(discord.ui.View):
 
     @discord.ui.button(label="رفض", style=discord.ButtonStyle.danger, emoji="❌")
     async def reject(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id != OWNER_ID:1335837975300542554
+        if interaction.user.id != OWNER_ID:
             return await interaction.response.send_message("مو لك.", ephemeral=True)
         await interaction.response.edit_message(content=f"❌ تم رفض ستيكر **{self.name}**", view=None)
 
@@ -183,6 +206,86 @@ async def sticker(ctx, *, name="sticker"):
         view=view,
     )
     await ctx.send("✅ تم إرسال طلبك للأونر.")
+
+
+# ---------------- لوحة طلب الستيكر ----------------
+
+class StickerNameModal(discord.ui.Modal, title="طلب ستيكر"):
+    sticker_name = discord.ui.TextInput(label="اسم الستيكر", max_length=30)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.send_message(
+            f"✅ تمام، الاسم **{self.sticker_name.value}**.\nأرسل الحين الصورة (PNG أقل من 512KB) هنا في القناة خلال دقيقة.",
+            ephemeral=True,
+        )
+
+        def check(m):
+            return (
+                m.author.id == interaction.user.id
+                and m.channel.id == interaction.channel.id
+                and m.attachments
+            )
+
+        try:
+            msg = await interaction.client.wait_for("message", check=check, timeout=60)
+        except asyncio.TimeoutError:
+            return await interaction.followup.send("انتهى الوقت، اضغط الزر وحاول مرة ثانية.", ephemeral=True)
+
+        attachment = msg.attachments[0]
+        if attachment.size > 512 * 1024:
+            return await interaction.followup.send("الصورة كبيرة، لازم تكون أقل من 512KB.", ephemeral=True)
+
+        image_bytes = await attachment.read()
+        owner = await interaction.client.fetch_user(OWNER_ID)
+        view = ApproveView(interaction.guild, self.sticker_name.value, image_bytes, interaction.user)
+        await owner.send(
+            content=f"طلب ستيكر جديد من {interaction.user} باسم **{self.sticker_name.value}**",
+            file=discord.File(io.BytesIO(image_bytes), filename="preview.png"),
+            view=view,
+        )
+        try:
+            await msg.delete()
+        except discord.HTTPException:
+            pass
+        await interaction.followup.send("✅ تم إرسال طلبك للأونر.", ephemeral=True)
+
+
+class StickerPanel(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="طلب ستيكر", style=discord.ButtonStyle.primary, custom_id="sticker_request")
+    async def request_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(StickerNameModal())
+
+    @discord.ui.button(label="الشروط", style=discord.ButtonStyle.secondary, custom_id="sticker_rules")
+    async def rules_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(
+            "• الصورة PNG\n• الحجم أقل من 512KB\n• يفضّل تكون مربعة (320×320)\n• لا ترسل صور مخالفة",
+            ephemeral=True,
+        )
+
+
+sticker_group = app_commands.Group(name="sticker", description="نظام الستيكر")
+
+
+@sticker_group.command(name="setup", description="إرسال لوحة طلب الستيكر")
+@app_commands.checks.has_permissions(administrator=True)
+async def sticker_setup(interaction: discord.Interaction):
+    embed = discord.Embed(
+        title="طلبات الستيكر",
+        description=(
+            "تبي ستيكر جديد في السيرفر؟\n\n"
+            "اضغط على زر « طلب ستيكر » واكتب الاسم ثم أرسل الصورة حتى تصل للإدارة\n\n\n"
+            "نتمنى منكم عدم إرسال أي شي غير طلبات الستيكر"
+        ),
+        color=RED,
+    )
+    await interaction.channel.send(embed=embed, view=StickerPanel())
+    await interaction.response.send_message("✅ تم إرسال اللوحة.", ephemeral=True)
+
+
+bot.tree.add_command(sticker_group)
 
 
 bot.run(os.environ["TOKEN"])
