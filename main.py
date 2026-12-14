@@ -13,7 +13,7 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="$", intents=intents)
 
-OWNER_ID = 1335837975300542554  # ايديك انت
+OWNER_ID = 123456789012345678  # ايديك انت
 RED = 0xE02B2B
 
 dot_count = {}
@@ -165,6 +165,12 @@ class ApproveView(discord.ui.View):
         self.image_bytes = image_bytes
         self.requester = requester
 
+    async def notify(self, text):
+        try:
+            await self.requester.send(text)
+        except discord.HTTPException:
+            pass
+
     @discord.ui.button(label="قبول", style=discord.ButtonStyle.success, emoji="✅")
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != OWNER_ID:
@@ -178,6 +184,7 @@ class ApproveView(discord.ui.View):
                 file=file,
             )
             await interaction.response.edit_message(content=f"✅ تمت إضافة ستيكر **{self.name}**", view=None)
+            await self.notify(f"✅ تم قبول طلبك، وانضاف ستيكر **{self.name}** في السيرفر {self.guild.name}.")
         except Exception as e:
             await interaction.response.send_message(f"صار خطأ: {e}", ephemeral=True)
 
@@ -186,6 +193,7 @@ class ApproveView(discord.ui.View):
         if interaction.user.id != OWNER_ID:
             return await interaction.response.send_message("مو لك.", ephemeral=True)
         await interaction.response.edit_message(content=f"❌ تم رفض ستيكر **{self.name}**", view=None)
+        await self.notify(f"❌ تم رفض طلبك لستيكر **{self.name}** في السيرفر {self.guild.name}.")
 
 
 @bot.command()
@@ -214,7 +222,7 @@ async def sticker(ctx, *, name="sticker"):
 class StickerNameModal(discord.ui.Modal, title="طلب ستيكر"):
     sticker_name = discord.ui.TextInput(label="اسم الستيكر", max_length=30)
     image_url = discord.ui.TextInput(
-        label="رابط الصورة (اختياري)",
+        label="رابط الصورة ",
         placeholder="الصق الرابط هنا، ",
         required=False,
         max_length=500,
