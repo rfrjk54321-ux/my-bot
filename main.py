@@ -15,7 +15,7 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="$", intents=intents)
 
-OWNER_ID = 123456789012345678  # ايديك انت
+OWNER_ID = 1335837975300542554  # ايديك انت
 RED = 0xE02B2B
 BLUE = 0x2E8BFF
 
