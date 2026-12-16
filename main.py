@@ -15,7 +15,7 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="$", intents=intents)
 
-OWNER_ID = 1335837975300542554  # ايديك انت
+OWNER_ID = 123456789012345678  # ايديك انت
 RED = 0xE02B2B
 BLUE = 0x2E8BFF
 
@@ -267,6 +267,7 @@ QUESTIONS = {
     "family": "هل محتواها عن العائلة والفلوقات؟",
 }
 
+# الشخصيات الأساسية (ثابتة في الكود، ما تتغير). اللي يتعلمه البوت يتخزن بشكل منفصل في VOTES
 CHARACTERS = {
     "ميسي": {"real", "male", "football", "barca", "psg", "rich"},
     "كريستيانو رونالدو": {"real", "male", "football", "saudi", "rich", "strong"},
@@ -312,16 +313,220 @@ CHARACTERS = {
     "أبو فلة": {"real", "male", "arab", "from_saudi", "youtube", "gaming", "streamer", "funny"},
 }
 
+# ---------- أسئلة إضافية ----------
+
+QUESTIONS.update({
+    "female": "هل الشخصية أنثى؟",
+    "american": "هل الشخصية أمريكية؟",
+    "japanese": "هل الشخصية يابانية أو من اليابان؟",
+    "egyptian": "هل الشخصية مصرية؟",
+    "disney": "هل الشخصية من ديزني؟",
+    "superhero": "هل هي بطل خارق (سوبر هيرو)؟",
+    "wizard": "هل هي ساحر أو من عالم السحرة؟",
+    "cat": "هل هي من فصيلة القطط (قط، أسد...)؟",
+    "mouse": "هل هي فأر؟",
+    "underwater": "هل تعيش تحت الماء؟",
+    "king": "هل هي ملك أو أمير أو من العائلة المالكة؟",
+    "robot": "هل هي روبوت أو جاية من المستقبل؟",
+    "alien": "هل هي كائن فضائي أو مخلوق غريب؟",
+    "genius": "هل تشتهر بالذكاء الخارق؟",
+    "doctor": "هل هي طبيب أو لها علاقة بالطب؟",
+    "student": "هل هي طالب مدرسة؟",
+    "fast": "هل تشتهر بالسرعة؟",
+    "tail": "هل عندها ذيل؟",
+    "orange": "هل يغلب عليها اللون البرتقالي؟",
+    "black": "هل يغلب عليها اللون الأسود؟",
+    "foodie": "هل تشتهر بحب الأكل؟",
+    "minecraft": "هل مشهورة بلعبة ماينكرافت؟",
+    "fortnite": "هل مشهورة بلعبة فورتنايت؟",
+    "founder": "هل هي مؤسس شركة؟",
+    "worldcup": "هل فاز بكأس العالم؟",
+    "ballon": "هل فاز بالكرة الذهبية؟",
+    "real_madrid": "هل لعب في ريال مدريد؟",
+    "liverpool": "هل لعب في ليفربول؟",
+    "man_united": "هل لعب في مانشستر يونايتد؟",
+    "argentina": "هل هو أرجنتيني؟",
+    "brazil": "هل هو برازيلي؟",
+    "france": "هل هو فرنسي؟",
+    "portugal": "هل هو برتغالي؟",
+})
+
+# صفات الأسئلة الجديدة للشخصيات الأساسية (اللي جوابها "نعم")
+EXTRA_TRAITS = {
+    "ميسي": {"worldcup", "ballon", "argentina"},
+    "كريستيانو رونالدو": {"ballon", "real_madrid", "man_united", "portugal"},
+    "نيمار": {"brazil"},
+    "مبابي": {"worldcup", "real_madrid", "france", "fast"},
+    "محمد صلاح": {"liverpool", "egyptian"},
+    "أم كلثوم": {"female", "egyptian"},
+    "مايكل جاكسون": {"american"},
+    "أينشتاين": {"genius"},
+    "ابن سينا": {"genius", "doctor"},
+    "إيلون ماسك": {"american", "founder", "genius"},
+    "مستر بيست": {"american"},
+    "المارد (جيني)": {"disney"},
+    "علاء الدين": {"disney", "king"},
+    "ميكي ماوس": {"american", "disney", "mouse", "tail", "black"},
+    "توم (توم وجيري)": {"american", "cat", "tail"},
+    "سبونج بوب": {"american", "underwater"},
+    "ناروتو": {"japanese", "orange", "foodie"},
+    "لوفي": {"japanese", "foodie"},
+    "غوكو": {"japanese", "orange", "foodie", "alien"},
+    "كونان": {"japanese", "genius", "student"},
+    "سبايدرمان": {"american", "superhero"},
+    "باتمان": {"american", "superhero", "black"},
+    "هاري بوتر": {"wizard", "student"},
+    "إلسا": {"disney", "female", "king"},
+    "سونيك": {"japanese", "tail", "fast"},
+    "ماريو": {"japanese"},
+    "بيكاتشو": {"japanese", "tail"},
+    "دورايمون": {"japanese", "robot", "cat", "tail"},
+    "ستيتش": {"disney", "alien"},
+    "سيمبا": {"disney", "cat", "tail", "king"},
+    "بيوديباي": {"minecraft"},
+    "ماركيبلاير": {"american"},
+    "دريم": {"american", "minecraft"},
+    "نينجا": {"american", "fortnite"},
+    "كاي سينات": {"american"},
+    "لوغان بول": {"american"},
+    "زاك كينغ": {"american"},
+    "تشارلي داميليو": {"american", "female"},
+}
+
+for _name, _keys in EXTRA_TRAITS.items():
+    CHARACTERS[_name] |= _keys
+
 # ---------- التخزين (Postgres أو ملف) ----------
+#
+# نظام التعلّم الجديد: بدل ما نحفظ "الشخصية عندها هذي الصفات" فقط،
+# نحفظ لكل صفة عدد الأصوات (نعم, لا) من اللاعبين.
+#   - الصفة اللي ما أحد جاوب عنها تبقى "مجهولة" (ما تنحسب لا)
+#   - كل لعبة تنتهي بتخمين صح تقوّي معلومات الشخصية
+#   - لو لاعب غلط، أصوات اللاعبين الثانيين تصحح المعلومة مع الوقت
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 DATA_FILE = "learned.json"
 db_pool = None
-LEARNED = {}  # الشخصيات اللي تعلمها البوت
+VOTES = {}  # {الاسم: {المفتاح: [نعم, لا]}}
+
+BASE_WEIGHT = 4.0       # وزن معلومات الشخصيات الأساسية
+TEACH_WEIGHT = 2.0      # وزن اللي يعلّمه اللاعب مباشرة
+CONFIRM_WEIGHT = 0.5    # وزن اللعبة اللي انتهت بتخمين صح
+MAX_VOTE_TOTAL = 40.0   # سقف الأصوات لكل صفة (عشان ما تتجمد)
+UNKNOWN_PENALTY = 0.35  # عقوبة الصفة المجهولة (أخف من "لا")
+
+
+def all_names():
+    return set(CHARACTERS) | set(VOTES)
+
+
+def find_name(name):
+    """يرجّع الاسم الموجود فعلاً لو الشخصية معروفة (بدون حساسية للحروف)."""
+    low = name.casefold()
+    for n in all_names():
+        if n.casefold() == low:
+            return n
+    return name
+
+
+def get_p(name, key):
+    """احتمال إن الجواب 'نعم' لهذي الشخصية، أو None لو ما نعرف."""
+    y = n = 0.0
+    base = CHARACTERS.get(name)
+    if base is not None:
+        if key in base:
+            y += BASE_WEIGHT
+        else:
+            n += BASE_WEIGHT
+    v = VOTES.get(name, {}).get(key)
+    if v:
+        y += v[0]
+        n += v[1]
+    if y + n == 0:
+        return None
+    return (y + 0.25) / (y + n + 0.5)
+
+
+def answers_to_votes(answers, weight):
+    """answers: {المفتاح: y/p/pn/n} -> قائمة (المفتاح, (نعم, لا))"""
+    out = []
+    for key, a in answers.items():
+        if key not in QUESTIONS:
+            continue
+        if a == "y":
+            out.append((key, (weight, 0.0)))
+        elif a == "p":
+            out.append((key, (0.6 * weight, 0.0)))
+        elif a == "pn":
+            out.append((key, (0.0, 0.6 * weight)))
+        elif a == "n":
+            out.append((key, (0.0, weight)))
+    return out
+
+
+def add_votes(name, items):
+    d = VOTES.setdefault(name, {})
+    for key, (y, n) in items:
+        cur = d.setdefault(key, [0.0, 0.0])
+        cur[0] += y
+        cur[1] += n
+        total = cur[0] + cur[1]
+        if total > MAX_VOTE_TOTAL:
+            f = MAX_VOTE_TOTAL / total
+            cur[0] *= f
+            cur[1] *= f
+
+
+def write_votes_file():
+    try:
+        with open(DATA_FILE, "w", encoding="utf-8") as f:
+            json.dump(VOTES, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"تعذر الحفظ في الملف: {e}")
+
+
+async def persist(name):
+    data = VOTES.get(name)
+    if not data:
+        return
+    if db_pool:
+        try:
+            async with db_pool.acquire() as c:
+                await c.execute(
+                    "INSERT INTO character_votes (name, votes) VALUES ($1, $2) "
+                    "ON CONFLICT (name) DO UPDATE SET votes = EXCLUDED.votes",
+                    name, json.dumps(data, ensure_ascii=False),
+                )
+        except Exception as e:
+            print(f"تعذر الحفظ في القاعدة: {e}")
+    else:
+        write_votes_file()
+
+
+async def delete_persisted(name):
+    if db_pool:
+        try:
+            async with db_pool.acquire() as c:
+                await c.execute("DELETE FROM character_votes WHERE name = $1", name)
+                await c.execute("DELETE FROM characters WHERE name = $1", name)
+        except Exception as e:
+            print(f"تعذر الحذف من القاعدة: {e}")
+    else:
+        write_votes_file()
+
+
+def clean_votes(raw):
+    out = {}
+    for k, v in raw.items():
+        if k in QUESTIONS:
+            out[k] = [float(v[0]), float(v[1])]
+    return out
 
 
 async def init_db():
     global db_pool
+    migrated = []
+
     if DATABASE_URL:
         try:
             import asyncpg
@@ -331,10 +536,26 @@ async def init_db():
                     "CREATE TABLE IF NOT EXISTS characters "
                     "(name TEXT PRIMARY KEY, keys TEXT[] NOT NULL)"
                 )
-                rows = await c.fetch("SELECT name, keys FROM characters")
-            for r in rows:
-                LEARNED[r["name"]] = set(r["keys"])
-            print(f"قاعدة البيانات شغالة، شخصيات محفوظة: {len(LEARNED)}")
+                await c.execute(
+                    "CREATE TABLE IF NOT EXISTS character_votes "
+                    "(name TEXT PRIMARY KEY, votes TEXT NOT NULL)"
+                )
+                new_rows = await c.fetch("SELECT name, votes FROM character_votes")
+                old_rows = await c.fetch("SELECT name, keys FROM characters")
+
+            for r in new_rows:
+                try:
+                    VOTES[r["name"]] = clean_votes(json.loads(r["votes"]))
+                except Exception as e:
+                    print(f"تعذرت قراءة {r['name']}: {e}")
+
+            # ترحيل الشخصيات القديمة (النظام السابق)
+            for r in old_rows:
+                if r["name"] not in VOTES:
+                    VOTES[r["name"]] = {k: [2.0, 0.0] for k in r["keys"] if k in QUESTIONS}
+                    migrated.append(r["name"])
+
+            print(f"قاعدة البيانات شغالة، شخصيات متعلمة: {len(VOTES)}")
         except Exception as e:
             print(f"تعذر الاتصال بقاعدة البيانات، سيتم استخدام ملف: {e}")
             db_pool = None
@@ -342,32 +563,23 @@ async def init_db():
     if db_pool is None and os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
-                for n, k in json.load(f).items():
-                    LEARNED[n] = set(k)
+                for n, v in json.load(f).items():
+                    if isinstance(v, list):  # صيغة قديمة: قائمة صفات
+                        VOTES[n] = {k: [2.0, 0.0] for k in v if k in QUESTIONS}
+                    else:
+                        VOTES[n] = clean_votes(v)
         except Exception as e:
             print(f"تعذرت قراءة الملف: {e}")
 
-    for n, k in LEARNED.items():
-        CHARACTERS.setdefault(n, set()).update(k)
-
-
-async def save_character(name, keys):
-    LEARNED.setdefault(name, set()).update(keys)
-    CHARACTERS.setdefault(name, set()).update(keys)
-    final = sorted(LEARNED[name])
-    if db_pool:
-        async with db_pool.acquire() as c:
-            await c.execute(
-                "INSERT INTO characters (name, keys) VALUES ($1, $2) "
-                "ON CONFLICT (name) DO UPDATE SET keys = EXCLUDED.keys",
-                name, final,
-            )
-    else:
+    # حفظ المرحّلة بالنظام الجديد ثم تنظيف الجدول القديم
+    for n in migrated:
+        await persist(n)
+    if migrated and db_pool:
         try:
-            with open(DATA_FILE, "w", encoding="utf-8") as f:
-                json.dump({n: sorted(k) for n, k in LEARNED.items()}, f, ensure_ascii=False)
+            async with db_pool.acquire() as c:
+                await c.execute("DELETE FROM characters WHERE name = ANY($1::text[])", migrated)
         except Exception as e:
-            print(f"تعذر الحفظ في الملف: {e}")
+            print(f"تعذر تنظيف الجدول القديم: {e}")
 
 
 # ---------- منطق اللعبة ----------
@@ -392,7 +604,7 @@ class Game:
 
 def calc_penalties(game):
     pen = {}
-    for name, yes in CHARACTERS.items():
+    for name in all_names():
         if name in game.excluded:
             continue
         p = 0.0
@@ -400,8 +612,8 @@ def calc_penalties(game):
             val = ANS[a]
             if val is None:
                 continue
-            truth = 1.0 if key in yes else 0.0
-            p += abs(val - truth)
+            prob = get_p(name, key)
+            p += UNKNOWN_PENALTY if prob is None else abs(val - prob)
         pen[name] = p
     return pen
 
@@ -428,11 +640,15 @@ def advance(game):
     for key in QUESTIONS:
         if key in asked:
             continue
-        yes_count = sum(1 for n in cands if key in CHARACTERS[n])
-        if 0 < yes_count < len(cands):
-            s = abs(yes_count / len(cands) - 0.5)
-            if s < best_score:
-                best_key, best_score = key, s
+        ps = [get_p(n, key) for n in cands]
+        known = [p for p in ps if p is not None]
+        # لازم السؤال يفرّق بين المرشحين (في ناس نعم وناس لا)
+        if not (any(p >= 0.5 for p in known) and any(p < 0.5 for p in known)):
+            continue
+        yes_part = sum(1 for p in known if p >= 0.5) + 0.5 * (len(ps) - len(known))
+        s = abs(yes_part / len(cands) - 0.5)
+        if s < best_score:
+            best_key, best_score = key, s
 
     if best_key is None or asked_count >= game.limit:
         return "guess", top_name
@@ -466,10 +682,11 @@ async def show(interaction: discord.Interaction, game, first=False):
     else:
         embed = discord.Embed(
             title="🧞 غلبتني!",
-            description="ما قدرت أعرف شخصيتك 😅\nعلّمني إياها وأحفظها، والمرة الجاية أعرفها!",
+            description="ما قدرت أعرف شخصيتك 😅\nعلّمني إياها وأحفظها، والمرة الجاية أعرفها!\n\n"
+                        "ما تحتاج تعيد أجوبتك، أنا حافظها من اللعبة 😉",
             color=BLUE,
         )
-        view = LearnStart(game.user_id)
+        view = LearnStart(game)
 
     if first:
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
@@ -545,6 +762,12 @@ class GuessView(OwnedView):
         await interaction.response.edit_message(embed=embed, view=None)
         self.stop()
 
+        # تعزيز: أجوبة هذي اللعبة تقوّي معلومات الشخصية
+        if len(self.game.history) >= 5:
+            answers = {k: a for k, a in self.game.history}
+            add_votes(self.game.guess, answers_to_votes(answers, CONFIRM_WEIGHT))
+            await persist(self.game.guess)
+
     @discord.ui.button(label="غلط", style=discord.ButtonStyle.danger, emoji="❌")
     async def wrong(self, interaction: discord.Interaction, button: discord.ui.Button):
         self.game.excluded.add(self.game.guess)
@@ -554,67 +777,200 @@ class GuessView(OwnedView):
 
 
 # ---------- التعلّم من اللاعبين ----------
+#
+# التدفق:
+#   1) اللاعب يكتب اسم الشخصية
+#   2) يختار نوعها (يعطينا صفات مؤكدة تلقائياً: نعم أو لا)
+#   3) أجوبته من اللعبة تنحفظ تلقائياً (ما يعيدها)
+#   4) البوت يسأله كم سؤال إضافي عن الصفات اللي هو أكثر شي يحتاجها
+#      (الأسئلة اللي تفرّق أكثر بين الشخصيات)، وبعدين يحفظ
 
-# النوع: (الاسم المعروض, الأسئلة اللي جوابها "نعم" تلقائيًا)
+TEACH_QUESTIONS = 8
+
+# النوع: (الاسم المعروض, صفات "نعم" تلقائياً, صفات "لا" تلقائياً)
 CATEGORIES = {
-    "anime": ("أنمي", {"cartoon", "anime"}),
-    "series": ("مسلسل أو فيلم", {"movie", "series"}),
-    "cartoon": ("كرتون", {"cartoon", "movie"}),
-    "youtube": ("يوتيوبر", {"real", "youtube"}),
-    "tiktok": ("تيك توكر", {"real", "tiktok"}),
-    "snap": ("سنابچاتي", {"real", "snap"}),
-    "streamer": ("ستريمر / قيمر", {"real", "streamer", "gaming"}),
-    "football": ("لاعب كرة", {"real", "football"}),
-    "singer": ("مغني / فنان", {"real", "singer"}),
-    "scientist": ("عالم / مخترع", {"real", "tech"}),
-    "game": ("شخصية لعبة فيديو", {"game"}),
-    "animal": ("حيوان", {"animal"}),
+    "anime": ("أنمي", {"cartoon", "anime"}, {"real"}),
+    "series": ("مسلسل أو فيلم", {"movie", "series"}, set()),
+    "cartoon": ("كرتون", {"cartoon", "movie"}, {"real"}),
+    "youtube": ("يوتيوبر", {"real", "youtube"}, {"cartoon", "anime"}),
+    "tiktok": ("تيك توكر", {"real", "tiktok"}, {"cartoon", "anime"}),
+    "snap": ("سنابچاتي", {"real", "snap"}, {"cartoon", "anime"}),
+    "streamer": ("ستريمر / قيمر", {"real", "streamer", "gaming"}, {"cartoon", "anime"}),
+    "football": ("لاعب كرة", {"real", "football"}, {"cartoon", "anime"}),
+    "singer": ("مغني / فنان", {"real", "singer"}, {"cartoon", "anime"}),
+    "scientist": ("عالم / مخترع", {"real", "tech"}, {"cartoon", "anime"}),
+    "game": ("شخصية لعبة فيديو", {"game"}, {"real"}),
+    "animal": ("حيوان", {"animal"}, {"real"}),
+    "other": ("غير ذلك", set(), set()),
 }
 
-# صفات إضافية (اختيارية) - ديسكورد يسمح بـ 25 خيار كحد أقصى
-TRAITS = {
-    "real": "شخص حقيقي",
-    "male": "ذكر",
-    "arab": "عربي",
-    "from_saudi": "سعودي",
-    "dead": "متوفى",
-    "superpower": "قوى خارقة أو سحر",
-    "mask": "يلبس قناع",
-    "blue": "لونه أزرق",
-    "comedy": "محتواه كوميدي",
-    "gaming": "يلعب ألعاب",
-    "challenges": "تحديات وجوائز",
-    "dance": "رقص",
-    "beauty": "مكياج وجمال",
-    "hero": "بطل",
-    "villain": "شرير",
-    "kid": "مناسب للأطفال",
-    "glasses": "يلبس نظارة",
-    "hat": "يلبس قبعة",
-    "fly": "يطير",
-    "weapon": "يستخدم سلاح",
-    "red": "لونه أحمر",
-    "yellow": "لونه أصفر",
-    "green": "لونه أخضر",
+# أسئلة ما لها معنى إلا لو صفة ثانية صحيحة (عشان ما نسأل عن برشلونة وهي شخصية كرتونية)
+DEPENDS = {
+    "barca": "football",
+    "saudi": "football",
+    "psg": "football",
+    "wild": "animal",
+    "worldcup": "football",
+    "ballon": "football",
+    "real_madrid": "football",
+    "liverpool": "football",
+    "man_united": "football",
+    "argentina": "football",
+    "brazil": "football",
+    "france": "football",
+    "portugal": "football",
+    "mouse": "animal",
+    "cat": "animal",
+    "minecraft": "gaming",
+    "fortnite": "gaming",
 }
+
+
+def pick_teach_question(known):
+    """يختار السؤال اللي أكثر يفرّق بين الشخصيات المعروفة (قريب من 50/50)."""
+    names = list(all_names())
+    best_key, best_score = None, 2
+    for key in QUESTIONS:
+        if key in known:
+            continue
+        req = DEPENDS.get(key)
+        if req and known.get(req) not in ("y", "p"):
+            continue
+        ps = [get_p(n, key) for n in names]
+        ps = [p for p in ps if p is not None]
+        if not ps:
+            continue
+        ratio = sum(1 for p in ps if p >= 0.5) / len(ps)
+        s = abs(ratio - 0.5)
+        if s < best_score:
+            best_key, best_score = key, s
+    return best_key
+
+
+class Teach:
+    def __init__(self, name, user_id, game, category):
+        self.name = name
+        self.user_id = user_id
+        self.known = {}      # {المفتاح: y/p/pn/n}
+        self.seen = set()    # الأسئلة اللي انسألت (حتى لو الجواب "ما أعلم")
+        self.asked = 0
+        self.current = None
+        self.existed = name in all_names()
+
+        # 1) أجوبته أثناء اللعبة
+        for key, a in game.history:
+            if a != "idk":
+                self.known[key] = a
+        # 2) صفات النوع (مؤكدة)
+        _, yes_keys, no_keys = CATEGORIES[category]
+        for k in yes_keys:
+            self.known[k] = "y"
+        for k in no_keys:
+            self.known[k] = "n"
+        self.seen |= set(self.known)
+
+
+async def teach_show(interaction: discord.Interaction, teach):
+    key = None
+    if teach.asked < TEACH_QUESTIONS:
+        key = pick_teach_question(teach.seen)
+    if key is None:
+        return await teach_finish(interaction, teach)
+
+    teach.current = key
+    embed = discord.Embed(
+        title=f"📚 علّمني {teach.name}",
+        description=f"**{QUESTIONS[key]}**",
+        color=BLUE,
+    )
+    embed.set_footer(text=f"سؤال {teach.asked + 1} من {TEACH_QUESTIONS}")
+    await interaction.response.edit_message(content=None, embed=embed, view=TeachView(teach))
+
+
+async def teach_finish(interaction: discord.Interaction, teach):
+    # ربط منطقي: السعودي عربي
+    if teach.known.get("from_saudi") in ("y", "p"):
+        teach.known["arab"] = "y"
+
+    items = answers_to_votes(teach.known, TEACH_WEIGHT)
+    add_votes(teach.name, items)
+    await persist(teach.name)
+
+    verb = "حدّثت معلوماتي عن" if teach.existed else "تعلمت"
+    embed = discord.Embed(
+        title="🧞 تم الحفظ!",
+        description=(
+            f"✅ {verb} **{teach.name}** وحفظت **{len(items)}** معلومة عنها.\n"
+            "المرة الجاية إذا أحد فكر فيها بعرفها 😎"
+        ),
+        color=BLUE,
+    )
+    await interaction.response.edit_message(content=None, embed=embed, view=None)
+
+
+class TeachView(OwnedView):
+    def __init__(self, teach):
+        super().__init__(teach, teach.user_id)
+        self.teach = teach
+
+    async def answer(self, interaction, ans):
+        t = self.teach
+        t.seen.add(t.current)
+        if ans != "idk":
+            t.known[t.current] = ans
+        t.asked += 1
+        self.stop()
+        await teach_show(interaction, t)
+
+    @discord.ui.button(label="نعم", style=discord.ButtonStyle.primary, row=0)
+    async def yes(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "y")
+
+    @discord.ui.button(label="لا", style=discord.ButtonStyle.primary, row=0)
+    async def no(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "n")
+
+    @discord.ui.button(label="انا لا اعلم", style=discord.ButtonStyle.primary, row=0)
+    async def idk(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "idk")
+
+    @discord.ui.button(label="من الممكن", style=discord.ButtonStyle.primary, row=1)
+    async def probably(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "p")
+
+    @discord.ui.button(label="الظاهر لا", style=discord.ButtonStyle.primary, row=1)
+    async def probably_not(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "pn")
+
+    @discord.ui.button(label="حفظ الآن", style=discord.ButtonStyle.success, emoji="💾", row=2)
+    async def save_now(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        await teach_finish(interaction, self.teach)
 
 
 class LearnModal(discord.ui.Modal, title="علّمني شخصيتك"):
     char_name = discord.ui.TextInput(label="اسم الشخصية", max_length=50)
 
+    def __init__(self, game):
+        super().__init__()
+        self.game = game
+
     async def on_submit(self, interaction: discord.Interaction):
-        name = " ".join(self.char_name.value.split())
+        name = find_name(" ".join(self.char_name.value.split()))
+        if not name:
+            return await interaction.response.send_message("اكتب اسم صحيح.", ephemeral=True)
         await interaction.response.send_message(
-            f"تمام، الشخصية **{name}**.\nاختر نوعها، وصفاتها (اختياري)، وبعدين اضغط **حفظ**.",
-            view=LearnView(name, interaction.user.id),
+            f"تمام، الشخصية **{name}**.\nاختر نوعها وبعدين أسألك كم سؤال سريع عنها.",
+            view=LearnCategoryView(self.game, name, interaction.user.id),
             ephemeral=True,
         )
 
 
 class LearnStart(discord.ui.View):
-    def __init__(self, user_id):
+    def __init__(self, game):
         super().__init__(timeout=600)
-        self.user_id = user_id
+        self.game = game
+        self.user_id = game.user_id
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.user_id:
@@ -624,16 +980,15 @@ class LearnStart(discord.ui.View):
 
     @discord.ui.button(label="علّمني شخصيتك", style=discord.ButtonStyle.success, emoji="📚")
     async def learn(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(LearnModal())
+        await interaction.response.send_modal(LearnModal(self.game))
 
 
-class LearnView(discord.ui.View):
-    def __init__(self, name, user_id):
+class LearnCategoryView(discord.ui.View):
+    def __init__(self, game, name, user_id):
         super().__init__(timeout=600)
+        self.game = game
         self.name = name
         self.user_id = user_id
-        self.category = None
-        self.traits = []
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.user_id:
@@ -646,39 +1001,11 @@ class LearnView(discord.ui.View):
         min_values=1,
         max_values=1,
         options=[discord.SelectOption(label=v[0], value=k) for k, v in CATEGORIES.items()],
-        row=0,
     )
     async def pick_category(self, interaction: discord.Interaction, select: discord.ui.Select):
-        self.category = select.values[0]
-        await interaction.response.defer()
-
-    @discord.ui.select(
-        placeholder="الصفات (اختياري)",
-        min_values=0,
-        max_values=len(TRAITS),
-        options=[discord.SelectOption(label=v, value=k) for k, v in TRAITS.items()],
-        row=1,
-    )
-    async def pick_traits(self, interaction: discord.Interaction, select: discord.ui.Select):
-        self.traits = list(select.values)
-        await interaction.response.defer()
-
-    @discord.ui.button(label="حفظ", style=discord.ButtonStyle.success, emoji="💾", row=2)
-    async def save(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not self.category:
-            return await interaction.response.send_message("اختر نوع الشخصية أول.", ephemeral=True)
-
-        keys = set(CATEGORIES[self.category][1]) | set(self.traits)
-        if "from_saudi" in keys:
-            keys.add("arab")
-
-        await save_character(self.name, keys)
-        label = CATEGORIES[self.category][0]
-        await interaction.response.edit_message(
-            content=f"✅ تعلمت! **{self.name}** انحفظت كـ **{label}**.\nالمرة الجاية إذا أحد فكر فيها بعرفها 😎",
-            view=None,
-        )
+        teach = Teach(self.name, self.user_id, self.game, select.values[0])
         self.stop()
+        await teach_show(interaction, teach)
 
 
 class GenieStart(discord.ui.View):
@@ -704,7 +1031,51 @@ async def genie(ctx):
 @bot.command(name="شخصيات")
 @commands.has_permissions(administrator=True)
 async def chars_count(ctx):
-    await ctx.send(f"🧞 أعرف الحين **{len(CHARACTERS)}** شخصية، منها **{len(LEARNED)}** تعلمتها من اللاعبين.")
+    await ctx.send(
+        f"🧞 أعرف الحين **{len(all_names())}** شخصية، منها **{len(VOTES)}** تعلمتها أو عدّلتها من اللاعبين."
+    )
+
+
+@bot.command(name="المتعلمة")
+@commands.has_permissions(administrator=True)
+async def learned_list(ctx):
+    """يعرض الأسماء اللي علّمها اللاعبين، عشان تكتشف الأسماء الوهمية."""
+    if not VOTES:
+        return await ctx.send("ما تعلمت أي شخصية من اللاعبين للحين.")
+
+    # الجديدة كلياً أول، وبعدين الأساسية اللي اتعدلت
+    names = sorted(VOTES, key=lambda n: (n in CHARACTERS, n))
+    lines = []
+    for i, n in enumerate(names, 1):
+        tag = " (أساسية، انعدلت)" if n in CHARACTERS else ""
+        lines.append(f"{i}. {n}{tag} — {len(VOTES[n])} معلومة")
+
+    header = f"🧞 الشخصيات المتعلمة ({len(names)}):\n"
+    chunk = header
+    for line in lines:
+        if len(chunk) + len(line) + 1 > 1900:
+            await ctx.send(chunk, allowed_mentions=discord.AllowedMentions.none())
+            chunk = ""
+        chunk += line + "\n"
+    if chunk:
+        await ctx.send(chunk, allowed_mentions=discord.AllowedMentions.none())
+
+    await ctx.send("لو لقيت اسم وهمي اكتب: `$انسى الاسم`", allowed_mentions=discord.AllowedMentions.none())
+
+
+@bot.command(name="انسى")
+@commands.has_permissions(administrator=True)
+async def forget(ctx, *, name):
+    """يمسح كل اللي تعلمه البوت عن شخصية (لو أحد خرّب معلوماتها)."""
+    real = find_name(name.strip())
+    if real not in VOTES:
+        return await ctx.send("ما عندي معلومات متعلّمة عن هذي الشخصية.")
+    VOTES.pop(real)
+    await delete_persisted(real)
+    if real in CHARACTERS:
+        await ctx.send(f"🧹 مسحت اللي تعلمته عن **{real}** ورجعت لمعلوماتها الأساسية.")
+    else:
+        await ctx.send(f"🧹 نسيت **{real}** بالكامل.")
 
 
 # ---------------- نظام الستيكر ----------------
