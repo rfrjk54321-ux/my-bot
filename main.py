@@ -15,7 +15,7 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="$", intents=intents)
 
-OWNER_ID = 1335837975300542554  # ايديك انت
+OWNER_ID = 123456789012345678  # ايديك انت
 RED = 0xE02B2B
 BLUE = 0x2E8BFF
 
@@ -408,6 +408,8 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 DATA_FILE = "learned.json"
 db_pool = None
 VOTES = {}  # {الاسم: {المفتاح: [نعم, لا]}}
+AUTHORS = {}  # {الاسم: {"id": ايدي اللاعب, "name": يوزره}} أول واحد علّم الشخصية
+AUTHORS_FILE = "authors.json"
 
 BASE_WEIGHT = 4.0       # وزن معلومات الشخصيات الأساسية
 TEACH_WEIGHT = 2.0      # وزن اللي يعلّمه اللاعب مباشرة
@@ -485,6 +487,32 @@ def write_votes_file():
         print(f"تعذر الحفظ في الملف: {e}")
 
 
+def write_authors_file():
+    try:
+        with open(AUTHORS_FILE, "w", encoding="utf-8") as f:
+            json.dump(AUTHORS, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"تعذر حفظ ملف الأسماء: {e}")
+
+
+async def persist_author(name):
+    a = AUTHORS.get(name)
+    if not a:
+        return
+    if db_pool:
+        try:
+            async with db_pool.acquire() as c:
+                await c.execute(
+                    "INSERT INTO character_authors (name, user_id, user_name) VALUES ($1, $2, $3) "
+                    "ON CONFLICT (name) DO UPDATE SET user_id = EXCLUDED.user_id, user_name = EXCLUDED.user_name",
+                    name, str(a["id"]), a["name"],
+                )
+        except Exception as e:
+            print(f"تعذر حفظ اسم صاحب التعليم: {e}")
+    else:
+        write_authors_file()
+
+
 async def persist(name):
     data = VOTES.get(name)
     if not data:
@@ -509,10 +537,12 @@ async def delete_persisted(name):
             async with db_pool.acquire() as c:
                 await c.execute("DELETE FROM character_votes WHERE name = $1", name)
                 await c.execute("DELETE FROM characters WHERE name = $1", name)
+                await c.execute("DELETE FROM character_authors WHERE name = $1", name)
         except Exception as e:
             print(f"تعذر الحذف من القاعدة: {e}")
     else:
         write_votes_file()
+        write_authors_file()
 
 
 def clean_votes(raw):
@@ -540,8 +570,16 @@ async def init_db():
                     "CREATE TABLE IF NOT EXISTS character_votes "
                     "(name TEXT PRIMARY KEY, votes TEXT NOT NULL)"
                 )
+                await c.execute(
+                    "CREATE TABLE IF NOT EXISTS character_authors "
+                    "(name TEXT PRIMARY KEY, user_id TEXT NOT NULL, user_name TEXT NOT NULL)"
+                )
                 new_rows = await c.fetch("SELECT name, votes FROM character_votes")
                 old_rows = await c.fetch("SELECT name, keys FROM characters")
+                author_rows = await c.fetch("SELECT name, user_id, user_name FROM character_authors")
+
+            for r in author_rows:
+                AUTHORS[r["name"]] = {"id": int(r["user_id"]), "name": r["user_name"]}
 
             for r in new_rows:
                 try:
@@ -570,6 +608,13 @@ async def init_db():
                         VOTES[n] = clean_votes(v)
         except Exception as e:
             print(f"تعذرت قراءة الملف: {e}")
+
+    if db_pool is None and os.path.exists(AUTHORS_FILE):
+        try:
+            with open(AUTHORS_FILE, "r", encoding="utf-8") as f:
+                AUTHORS.update(json.load(f))
+        except Exception as e:
+            print(f"تعذرت قراءة ملف الأسماء: {e}")
 
     # حفظ المرحّلة بالنظام الجديد ثم تنظيف الجدول القديم
     for n in migrated:
@@ -788,10 +833,12 @@ class GuessView(OwnedView):
 TEACH_QUESTIONS = 8
 
 # النوع: (الاسم المعروض, صفات "نعم" تلقائياً, صفات "لا" تلقائياً)
+_FICTION_NO = {"real", "youtube", "tiktok", "snap", "football", "singer", "streamer"}
+
 CATEGORIES = {
-    "anime": ("أنمي", {"cartoon", "anime"}, {"real"}),
+    "anime": ("أنمي", {"cartoon", "anime"}, _FICTION_NO),
     "series": ("مسلسل أو فيلم", {"movie", "series"}, set()),
-    "cartoon": ("كرتون", {"cartoon", "movie"}, {"real"}),
+    "cartoon": ("كرتون", {"cartoon", "movie"}, _FICTION_NO),
     "youtube": ("يوتيوبر", {"real", "youtube"}, {"cartoon", "anime"}),
     "tiktok": ("تيك توكر", {"real", "tiktok"}, {"cartoon", "anime"}),
     "snap": ("سنابچاتي", {"real", "snap"}, {"cartoon", "anime"}),
@@ -799,8 +846,8 @@ CATEGORIES = {
     "football": ("لاعب كرة", {"real", "football"}, {"cartoon", "anime"}),
     "singer": ("مغني / فنان", {"real", "singer"}, {"cartoon", "anime"}),
     "scientist": ("عالم / مخترع", {"real", "tech"}, {"cartoon", "anime"}),
-    "game": ("شخصية لعبة فيديو", {"game"}, {"real"}),
-    "animal": ("حيوان", {"animal"}, {"real"}),
+    "game": ("شخصية لعبة فيديو", {"game"}, _FICTION_NO),
+    "animal": ("حيوان", {"animal"}, _FICTION_NO),
     "other": ("غير ذلك", set(), set()),
 }
 
@@ -873,7 +920,8 @@ class Teach:
 async def teach_show(interaction: discord.Interaction, teach):
     key = None
     if teach.asked < TEACH_QUESTIONS:
-        key = pick_teach_question(teach.seen)
+        known = {k: teach.known.get(k) for k in teach.seen}
+        key = pick_teach_question(known)
     if key is None:
         return await teach_finish(interaction, teach)
 
@@ -894,7 +942,11 @@ async def teach_finish(interaction: discord.Interaction, teach):
 
     items = answers_to_votes(teach.known, TEACH_WEIGHT)
     add_votes(teach.name, items)
-    await persist(teach.name)
+
+    # نسجّل أول واحد علّم هذي الشخصية
+    new_author = teach.name not in AUTHORS
+    if new_author:
+        AUTHORS[teach.name] = {"id": interaction.user.id, "name": interaction.user.name}
 
     verb = "حدّثت معلوماتي عن" if teach.existed else "تعلمت"
     embed = discord.Embed(
@@ -906,6 +958,11 @@ async def teach_finish(interaction: discord.Interaction, teach):
         color=BLUE,
     )
     await interaction.response.edit_message(content=None, embed=embed, view=None)
+
+    # الحفظ بعد الرد عشان ما يتأخر على ديسكورد
+    await persist(teach.name)
+    if new_author:
+        await persist_author(teach.name)
 
 
 class TeachView(OwnedView):
@@ -1048,7 +1105,12 @@ async def learned_list(ctx):
     lines = []
     for i, n in enumerate(names, 1):
         tag = " (أساسية، انعدلت)" if n in CHARACTERS else ""
-        lines.append(f"{i}. {n}{tag} — {len(VOTES[n])} معلومة")
+        a = AUTHORS.get(n)
+        if a:
+            who = f"<@{a['id']}> ({discord.utils.escape_markdown(a['name'])})"
+        else:
+            who = "غير معروف"
+        lines.append(f"{i}. {n}{tag} — بواسطة {who} — {len(VOTES[n])} معلومة")
 
     header = f"🧞 الشخصيات المتعلمة ({len(names)}):\n"
     chunk = header
@@ -1071,6 +1133,7 @@ async def forget(ctx, *, name):
     if real not in VOTES:
         return await ctx.send("ما عندي معلومات متعلّمة عن هذي الشخصية.")
     VOTES.pop(real)
+    AUTHORS.pop(real, None)
     await delete_persisted(real)
     if real in CHARACTERS:
         await ctx.send(f"🧹 مسحت اللي تعلمته عن **{real}** ورجعت لمعلوماتها الأساسية.")
