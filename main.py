@@ -1,5 +1,6 @@
 import os
 import io
+import json
 import random
 import asyncio
 from datetime import timedelta
@@ -7,7 +8,6 @@ import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
-from akinator.async_aki import Akinator
 
 intents = discord.Intents.default()
 intents.members = True
@@ -39,6 +39,7 @@ dot_replies = [
 
 @bot.event
 async def setup_hook():
+    await init_db()
     bot.add_view(StickerPanel())
     bot.add_view(GenieStart())
     await bot.tree.sync()
@@ -202,18 +203,284 @@ async def unban_all(ctx):
     await msg.edit(content=f"✅ تم فك الحظر عن {count} شخص")
 
 
-# ---------------- لعبة المارد (أكيناتور) ----------------
+# ---------------- لعبة المارد (تخمين + تعلّم ذاتي) ----------------
 
-def question_embed(aki, question):
-    embed = discord.Embed(title="🧞 المارد", description=f"**{question}**", color=BLUE)
-    embed.set_footer(text=f"السؤال {aki.step + 1}")
+QUESTIONS = {
+    "real": "هل الشخصية حقيقية (مو كرتونية أو خيالية)؟",
+    "male": "هل الشخصية ذكر؟",
+    "arab": "هل الشخصية عربية؟",
+    "football": "هل الشخصية لها علاقة بكرة القدم؟",
+    "singer": "هل الشخصية تغني؟",
+    "dead": "هل الشخصية متوفاة؟",
+    "cartoon": "هل الشخصية كرتونية أو أنمي؟",
+    "anime": "هل الشخصية من الأنمي؟",
+    "superpower": "هل لها قوى خارقة أو سحر؟",
+    "animal": "هل الشخصية حيوان؟",
+    "wild": "هل هو حيوان بري؟",
+    "tech": "هل لها علاقة بالتقنية أو العلوم؟",
+    "youtube": "هل مشهورة في يوتيوب؟",
+    "movie": "هل الشخصية من فيلم أو مسلسل؟",
+    "game": "هل الشخصية من لعبة فيديو؟",
+    "blue": "هل يغلب عليها اللون الأزرق؟",
+    "mask": "هل تلبس قناع؟",
+    "barca": "هل لعب في برشلونة؟",
+    "saudi": "هل لعب في الدوري السعودي؟",
+    "psg": "هل لعب في باريس سان جيرمان؟",
+    "ninja": "هل هو من النينجا؟",
+    "pirate": "هل هو قرصان؟",
+    "detective": "هل هو محقق؟",
+    "tiktok": "هل هو مشهور في تيك توك؟",
+    "snap": "هل هو مشهور في سناب شات؟",
+    "gaming": "هل يلعب ألعاب فيديو ويصوّرها؟",
+    "streamer": "هل يسوي بث مباشر (ستريمر)؟",
+    "comedy": "هل محتواه كوميدي أو مضحك؟",
+    "challenges": "هل محتواه تحديات أو جوائز؟",
+    "dance": "هل مشهور بالرقص؟",
+    "boxing": "هل له علاقة بالملاكمة؟",
+    "beauty": "هل محتواه مكياج وجمال؟",
+    "magic": "هل محتواه خدع وسحر بصري؟",
+    "from_saudi": "هل هو سعودي؟",
+    "series": "هل الشخصية من مسلسل؟",
+    "kid": "هل الشخصية مناسبة للأطفال؟",
+    "hero": "هل هي بطل أو من الأخيار؟",
+    "villain": "هل هي شخصية شريرة؟",
+    "strong": "هل تشتهر بالقوة الجسدية؟",
+    "funny": "هل تضحك الناس؟",
+    "rich": "هل هي معروفة بالثراء؟",
+    "young": "هل هي صغيرة في السن؟",
+    "hair": "هل تشتهر بشعرها (لون أو شكل مميز)؟",
+    "glasses": "هل تلبس نظارة؟",
+    "hat": "هل تلبس قبعة أو غطاء رأس مميز؟",
+    "fly": "هل تطير؟",
+    "weapon": "هل تستخدم سلاح؟",
+    "magic_item": "هل معها أداة سحرية؟",
+    "team": "هل هي ضمن فريق أو مجموعة؟",
+    "orphan": "هل هي يتيمة أو قصتها حزينة؟",
+    "red": "هل يغلب عليها اللون الأحمر؟",
+    "yellow": "هل يغلب عليها اللون الأصفر؟",
+    "green": "هل يغلب عليها اللون الأخضر؟",
+    "sports": "هل لها علاقة بالرياضة (غير كرة القدم)؟",
+    "actor": "هل هي ممثلة في أفلام أو مسلسلات؟",
+    "politics": "هل لها علاقة بالسياسة أو التاريخ؟",
+    "food": "هل محتواها عن الأكل والطبخ؟",
+    "travel": "هل محتواها عن السفر؟",
+    "family": "هل محتواها عن العائلة والفلوقات؟",
+}
+
+CHARACTERS = {
+    "ميسي": {"real", "male", "football", "barca", "psg", "rich"},
+    "كريستيانو رونالدو": {"real", "male", "football", "saudi", "rich", "strong"},
+    "نيمار": {"real", "male", "football", "barca", "psg", "saudi", "rich", "hair"},
+    "مبابي": {"real", "male", "football", "psg", "rich", "young"},
+    "محمد صلاح": {"real", "male", "arab", "football"},
+    "أم كلثوم": {"real", "arab", "singer", "dead", "glasses"},
+    "راشد الماجد": {"real", "male", "arab", "singer", "from_saudi"},
+    "مايكل جاكسون": {"real", "male", "singer", "dead", "hat", "dance"},
+    "أينشتاين": {"real", "male", "dead", "tech", "hair"},
+    "ابن سينا": {"real", "male", "arab", "dead", "tech"},
+    "إيلون ماسك": {"real", "male", "tech", "rich"},
+    "مستر بيست": {"real", "male", "youtube", "challenges", "rich"},
+    "المارد (جيني)": {"male", "cartoon", "superpower", "movie", "blue", "hero", "fly", "kid", "funny", "magic_item"},
+    "علاء الدين": {"male", "arab", "cartoon", "movie", "hero", "kid", "young", "magic_item"},
+    "ميكي ماوس": {"male", "cartoon", "animal", "movie", "hero", "kid"},
+    "توم (توم وجيري)": {"male", "cartoon", "animal", "funny", "kid"},
+    "سبونج بوب": {"male", "cartoon", "funny", "kid", "yellow", "young"},
+    "ناروتو": {"male", "cartoon", "anime", "superpower", "ninja", "hero", "young", "orphan", "hair", "weapon", "team"},
+    "لوفي": {"male", "cartoon", "anime", "superpower", "pirate", "hero", "hat", "team", "strong", "young"},
+    "غوكو": {"male", "cartoon", "anime", "superpower", "hero", "strong", "hair", "team", "fly"},
+    "كونان": {"male", "cartoon", "anime", "detective", "hero", "glasses", "young", "kid", "team"},
+    "سبايدرمان": {"male", "superpower", "movie", "mask", "hero", "red", "young", "team", "orphan"},
+    "باتمان": {"male", "movie", "mask", "hero", "rich", "orphan", "team"},
+    "هاري بوتر": {"male", "superpower", "movie", "hero", "young", "glasses", "orphan", "magic_item", "team", "kid"},
+    "إلسا": {"cartoon", "superpower", "movie", "hero", "hair", "kid", "blue"},
+    "سونيك": {"male", "cartoon", "animal", "game", "blue", "superpower", "hero", "kid", "team"},
+    "ماريو": {"male", "cartoon", "game", "hero", "kid", "hat", "red"},
+    "بيكاتشو": {"cartoon", "anime", "animal", "game", "superpower", "hero", "kid", "yellow"},
+    "دورايمون": {"male", "cartoon", "anime", "animal", "blue", "hero", "kid", "funny", "fly", "magic_item"},
+    "ستيتش": {"male", "cartoon", "animal", "movie", "blue", "kid", "funny"},
+    "سيمبا": {"male", "cartoon", "animal", "wild", "movie", "hero", "kid", "young"},
+    "بيوديباي": {"real", "male", "youtube", "gaming", "comedy", "funny", "rich"},
+    "ماركيبلاير": {"real", "male", "youtube", "gaming", "funny"},
+    "دريم": {"real", "male", "youtube", "gaming", "mask", "young"},
+    "نينجا": {"real", "male", "youtube", "gaming", "streamer", "hair"},
+    "كاي سينات": {"real", "male", "youtube", "streamer", "young"},
+    "لوغان بول": {"real", "male", "youtube", "boxing", "comedy", "rich"},
+    "زاك كينغ": {"real", "male", "tiktok", "magic", "comedy", "young", "funny"},
+    "خابي لامي": {"real", "male", "tiktok", "comedy", "young", "funny"},
+    "تشارلي داميليو": {"real", "tiktok", "dance", "young"},
+    "أحمد الشقيري": {"real", "male", "arab", "from_saudi", "youtube", "travel"},
+    "أبو فلة": {"real", "male", "arab", "from_saudi", "youtube", "gaming", "streamer", "funny"},
+}
+
+# ---------- التخزين (Postgres أو ملف) ----------
+
+DATABASE_URL = os.environ.get("DATABASE_URL")
+DATA_FILE = "learned.json"
+db_pool = None
+LEARNED = {}  # الشخصيات اللي تعلمها البوت
+
+
+async def init_db():
+    global db_pool
+    if DATABASE_URL:
+        try:
+            import asyncpg
+            db_pool = await asyncpg.create_pool(DATABASE_URL)
+            async with db_pool.acquire() as c:
+                await c.execute(
+                    "CREATE TABLE IF NOT EXISTS characters "
+                    "(name TEXT PRIMARY KEY, keys TEXT[] NOT NULL)"
+                )
+                rows = await c.fetch("SELECT name, keys FROM characters")
+            for r in rows:
+                LEARNED[r["name"]] = set(r["keys"])
+            print(f"قاعدة البيانات شغالة، شخصيات محفوظة: {len(LEARNED)}")
+        except Exception as e:
+            print(f"تعذر الاتصال بقاعدة البيانات، سيتم استخدام ملف: {e}")
+            db_pool = None
+
+    if db_pool is None and os.path.exists(DATA_FILE):
+        try:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                for n, k in json.load(f).items():
+                    LEARNED[n] = set(k)
+        except Exception as e:
+            print(f"تعذرت قراءة الملف: {e}")
+
+    for n, k in LEARNED.items():
+        CHARACTERS.setdefault(n, set()).update(k)
+
+
+async def save_character(name, keys):
+    LEARNED.setdefault(name, set()).update(keys)
+    CHARACTERS.setdefault(name, set()).update(keys)
+    final = sorted(LEARNED[name])
+    if db_pool:
+        async with db_pool.acquire() as c:
+            await c.execute(
+                "INSERT INTO characters (name, keys) VALUES ($1, $2) "
+                "ON CONFLICT (name) DO UPDATE SET keys = EXCLUDED.keys",
+                name, final,
+            )
+    else:
+        try:
+            with open(DATA_FILE, "w", encoding="utf-8") as f:
+                json.dump({n: sorted(k) for n, k in LEARNED.items()}, f, ensure_ascii=False)
+        except Exception as e:
+            print(f"تعذر الحفظ في الملف: {e}")
+
+
+# ---------- منطق اللعبة ----------
+
+ANS = {"y": 1.0, "p": 0.75, "idk": None, "pn": 0.25, "n": 0.0}
+MAX_QUESTIONS = 25
+MIN_BEFORE_GUESS = 12   # ما يخمّن قبل هذا العدد
+EXTRA_AFTER_WRONG = 5   # أسئلة إضافية بعد تخمين غلط
+MAX_WRONG = 3
+
+
+class Game:
+    def __init__(self, user_id):
+        self.user_id = user_id
+        self.history = []
+        self.excluded = set()
+        self.wrong = 0
+        self.current = None
+        self.guess = None
+        self.limit = MAX_QUESTIONS
+
+
+def calc_penalties(game):
+    pen = {}
+    for name, yes in CHARACTERS.items():
+        if name in game.excluded:
+            continue
+        p = 0.0
+        for key, a in game.history:
+            val = ANS[a]
+            if val is None:
+                continue
+            truth = 1.0 if key in yes else 0.0
+            p += abs(val - truth)
+        pen[name] = p
+    return pen
+
+
+def advance(game):
+    pen = calc_penalties(game)
+    if not pen or game.wrong >= MAX_WRONG:
+        return "fail", None
+
+    ranked = sorted(pen.items(), key=lambda x: x[1])
+    top_name, top_pen = ranked[0]
+    second_pen = ranked[1][1] if len(ranked) > 1 else top_pen + 10
+    asked_count = len(game.history)
+
+    # واثق: الأول متقدم بوضوح على الثاني
+    if asked_count >= MIN_BEFORE_GUESS and second_pen - top_pen >= 3:
+        return "guess", top_name
+
+    best = top_pen
+    cands = [n for n, p in pen.items() if p <= best + 1.5]
+    asked = {k for k, _ in game.history}
+
+    best_key, best_score = None, 2
+    for key in QUESTIONS:
+        if key in asked:
+            continue
+        yes_count = sum(1 for n in cands if key in CHARACTERS[n])
+        if 0 < yes_count < len(cands):
+            s = abs(yes_count / len(cands) - 0.5)
+            if s < best_score:
+                best_key, best_score = key, s
+
+    if best_key is None or asked_count >= game.limit:
+        return "guess", top_name
+    return "q", best_key
+
+
+def question_embed(game):
+    embed = discord.Embed(
+        title="🧞 المارد",
+        description=f"**{QUESTIONS[game.current]}**",
+        color=BLUE,
+    )
+    embed.set_footer(text=f"السؤال {len(game.history) + 1}")
     return embed
 
 
-class GenieGame(discord.ui.View):
-    def __init__(self, aki, user_id):
+async def show(interaction: discord.Interaction, game, first=False):
+    kind, value = advance(game)
+
+    if kind == "q":
+        game.current = value
+        embed, view = question_embed(game), GenieGame(game)
+    elif kind == "guess":
+        game.guess = value
+        embed = discord.Embed(
+            title="🧞 أظن شخصيتك هي...",
+            description=f"**{value}**\n\nصح ولا غلط؟",
+            color=BLUE,
+        )
+        view = GuessView(game)
+    else:
+        embed = discord.Embed(
+            title="🧞 غلبتني!",
+            description="ما قدرت أعرف شخصيتك 😅\nعلّمني إياها وأحفظها، والمرة الجاية أعرفها!",
+            color=BLUE,
+        )
+        view = LearnStart(game.user_id)
+
+    if first:
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+    else:
+        await interaction.response.edit_message(embed=embed, view=view)
+
+
+class OwnedView(discord.ui.View):
+    def __init__(self, game, user_id):
         super().__init__(timeout=600)
-        self.aki = aki
+        self.game = game
         self.user_id = user_id
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -222,27 +489,14 @@ class GenieGame(discord.ui.View):
             return False
         return True
 
-    async def answer(self, interaction: discord.Interaction, ans: str):
-        await interaction.response.defer()
-        try:
-            question = await self.aki.answer(ans)
-            if self.aki.progression >= 80 or self.aki.step >= 79:
-                return await self.show_guess(interaction)
-            await interaction.edit_original_response(embed=question_embed(self.aki, question), view=self)
-        except Exception as e:
-            await interaction.followup.send(f"صار خطأ: {e}", ephemeral=True)
 
-    async def show_guess(self, interaction: discord.Interaction):
-        guess = await self.aki.win()
-        embed = discord.Embed(
-            title=f"🧞 أظن شخصيتك هي: {guess['name']}",
-            description=guess.get("description", ""),
-            color=BLUE,
-        )
-        if guess.get("absolute_picture_path"):
-            embed.set_image(url=guess["absolute_picture_path"])
-        await interaction.edit_original_response(embed=embed, view=None)
-        self.stop()
+class GenieGame(OwnedView):
+    def __init__(self, game):
+        super().__init__(game, game.user_id)
+
+    async def answer(self, interaction, ans):
+        self.game.history.append((self.game.current, ans))
+        await show(interaction, self.game)
 
     @discord.ui.button(label="نعم", style=discord.ButtonStyle.primary, row=0)
     async def yes(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -266,16 +520,164 @@ class GenieGame(discord.ui.View):
 
     @discord.ui.button(label="Back", style=discord.ButtonStyle.danger, row=2)
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.defer()
-        try:
-            question = await self.aki.back()
-            await interaction.edit_original_response(embed=question_embed(self.aki, question), view=self)
-        except Exception:
-            await interaction.followup.send("ما تقدر ترجع أكثر من كذا.", ephemeral=True)
+        if not self.game.history:
+            return await interaction.response.send_message("هذا أول سؤال، ما تقدر ترجع.", ephemeral=True)
+        self.game.history.pop()
+        await show(interaction, self.game)
 
     @discord.ui.button(label="Stop", style=discord.ButtonStyle.danger, row=2)
     async def stop_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.edit_message(content="🛑 تم إيقاف اللعبة.", embed=None, view=None)
+        self.stop()
+
+
+class GuessView(OwnedView):
+    def __init__(self, game):
+        super().__init__(game, game.user_id)
+
+    @discord.ui.button(label="صح", style=discord.ButtonStyle.success, emoji="✅")
+    async def correct(self, interaction: discord.Interaction, button: discord.ui.Button):
+        embed = discord.Embed(
+            title="🧞 عرفتها!",
+            description=f"شخصيتك هي **{self.game.guess}** 😎\nتبي تعيد؟ اكتب `$مارد`",
+            color=BLUE,
+        )
+        await interaction.response.edit_message(embed=embed, view=None)
+        self.stop()
+
+    @discord.ui.button(label="غلط", style=discord.ButtonStyle.danger, emoji="❌")
+    async def wrong(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.game.excluded.add(self.game.guess)
+        self.game.wrong += 1
+        self.game.limit = len(self.game.history) + EXTRA_AFTER_WRONG
+        await show(interaction, self.game)
+
+
+# ---------- التعلّم من اللاعبين ----------
+
+# النوع: (الاسم المعروض, الأسئلة اللي جوابها "نعم" تلقائيًا)
+CATEGORIES = {
+    "anime": ("أنمي", {"cartoon", "anime"}),
+    "series": ("مسلسل أو فيلم", {"movie", "series"}),
+    "cartoon": ("كرتون", {"cartoon", "movie"}),
+    "youtube": ("يوتيوبر", {"real", "youtube"}),
+    "tiktok": ("تيك توكر", {"real", "tiktok"}),
+    "snap": ("سنابچاتي", {"real", "snap"}),
+    "streamer": ("ستريمر / قيمر", {"real", "streamer", "gaming"}),
+    "football": ("لاعب كرة", {"real", "football"}),
+    "singer": ("مغني / فنان", {"real", "singer"}),
+    "scientist": ("عالم / مخترع", {"real", "tech"}),
+    "game": ("شخصية لعبة فيديو", {"game"}),
+    "animal": ("حيوان", {"animal"}),
+}
+
+# صفات إضافية (اختيارية) - ديسكورد يسمح بـ 25 خيار كحد أقصى
+TRAITS = {
+    "real": "شخص حقيقي",
+    "male": "ذكر",
+    "arab": "عربي",
+    "from_saudi": "سعودي",
+    "dead": "متوفى",
+    "superpower": "قوى خارقة أو سحر",
+    "mask": "يلبس قناع",
+    "blue": "لونه أزرق",
+    "comedy": "محتواه كوميدي",
+    "gaming": "يلعب ألعاب",
+    "challenges": "تحديات وجوائز",
+    "dance": "رقص",
+    "beauty": "مكياج وجمال",
+    "hero": "بطل",
+    "villain": "شرير",
+    "kid": "مناسب للأطفال",
+    "glasses": "يلبس نظارة",
+    "hat": "يلبس قبعة",
+    "fly": "يطير",
+    "weapon": "يستخدم سلاح",
+    "red": "لونه أحمر",
+    "yellow": "لونه أصفر",
+    "green": "لونه أخضر",
+}
+
+
+class LearnModal(discord.ui.Modal, title="علّمني شخصيتك"):
+    char_name = discord.ui.TextInput(label="اسم الشخصية", max_length=50)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        name = " ".join(self.char_name.value.split())
+        await interaction.response.send_message(
+            f"تمام، الشخصية **{name}**.\nاختر نوعها، وصفاتها (اختياري)، وبعدين اضغط **حفظ**.",
+            view=LearnView(name, interaction.user.id),
+            ephemeral=True,
+        )
+
+
+class LearnStart(discord.ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=600)
+        self.user_id = user_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("هذي مو لعبتك.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="علّمني شخصيتك", style=discord.ButtonStyle.success, emoji="📚")
+    async def learn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(LearnModal())
+
+
+class LearnView(discord.ui.View):
+    def __init__(self, name, user_id):
+        super().__init__(timeout=600)
+        self.name = name
+        self.user_id = user_id
+        self.category = None
+        self.traits = []
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("هذي مو لك.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.select(
+        placeholder="نوع الشخصية",
+        min_values=1,
+        max_values=1,
+        options=[discord.SelectOption(label=v[0], value=k) for k, v in CATEGORIES.items()],
+        row=0,
+    )
+    async def pick_category(self, interaction: discord.Interaction, select: discord.ui.Select):
+        self.category = select.values[0]
+        await interaction.response.defer()
+
+    @discord.ui.select(
+        placeholder="الصفات (اختياري)",
+        min_values=0,
+        max_values=len(TRAITS),
+        options=[discord.SelectOption(label=v, value=k) for k, v in TRAITS.items()],
+        row=1,
+    )
+    async def pick_traits(self, interaction: discord.Interaction, select: discord.ui.Select):
+        self.traits = list(select.values)
+        await interaction.response.defer()
+
+    @discord.ui.button(label="حفظ", style=discord.ButtonStyle.success, emoji="💾", row=2)
+    async def save(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self.category:
+            return await interaction.response.send_message("اختر نوع الشخصية أول.", ephemeral=True)
+
+        keys = set(CATEGORIES[self.category][1]) | set(self.traits)
+        if "from_saudi" in keys:
+            keys.add("arab")
+
+        await save_character(self.name, keys)
+        label = CATEGORIES[self.category][0]
+        await interaction.response.edit_message(
+            content=f"✅ تعلمت! **{self.name}** انحفظت كـ **{label}**.\nالمرة الجاية إذا أحد فكر فيها بعرفها 😎",
+            view=None,
+        )
         self.stop()
 
 
@@ -285,18 +687,8 @@ class GenieStart(discord.ui.View):
 
     @discord.ui.button(label="ابدأ اللعبة", style=discord.ButtonStyle.success, emoji="🧞", custom_id="genie_start")
     async def start(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.defer(ephemeral=True)
-        try:
-            aki = Akinator()
-            question = await aki.start_game(language="ar")
-        except Exception as e:
-            return await interaction.followup.send(f"ما قدرت أبدأ اللعبة: {e}", ephemeral=True)
-
-        await interaction.followup.send(
-            embed=question_embed(aki, question),
-            view=GenieGame(aki, interaction.user.id),
-            ephemeral=True,
-        )
+        game = Game(interaction.user.id)
+        await show(interaction, game, first=True)
 
 
 @bot.command(name="مارد")
@@ -307,6 +699,11 @@ async def genie(ctx):
         color=BLUE,
     )
     await ctx.send(embed=embed, view=GenieStart())
+
+
+@bot.command(name="شخصيات")
+async def chars_count(ctx):
+    await ctx.send(f"🧞 أعرف الحين **{len(CHARACTERS)}** شخصية، منها **{len(LEARNED)}** تعلمتها من اللاعبين.")
 
 
 # ---------------- نظام الستيكر ----------------
