@@ -7,6 +7,7 @@ import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
+from akinator.async_aki import Akinator
 
 intents = discord.Intents.default()
 intents.members = True
@@ -14,8 +15,9 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="$", intents=intents)
 
-OWNER_ID = 1335837975300542554  # ايديك انت
+OWNER_ID = 123456789012345678  # ايديك انت
 RED = 0xE02B2B
+BLUE = 0x2E8BFF
 
 dot_count = {}
 DOT_TIMEOUT_MINUTES = 3  # مدة التايم
@@ -38,6 +40,7 @@ dot_replies = [
 @bot.event
 async def setup_hook():
     bot.add_view(StickerPanel())
+    bot.add_view(GenieStart())
     await bot.tree.sync()
 
 
@@ -51,32 +54,7 @@ async def on_message(message):
     if message.author.bot:
         return
 
-    # ----- مضاد السبام -----
-    if message.guild and not message.author.guild_permissions.administrator:
-        content = message.content.strip().lower()
-        if content and content != ".":
-            last, count = spam_track.get(message.author.id, ("", 0))
-            count = count + 1 if content == last else 1
-            spam_track[message.author.id] = (content, count)
-
-            if count >= SPAM_LIMIT:
-                spam_track[message.author.id] = ("", 0)
-                try:
-                    await message.author.timeout(
-                        timedelta(minutes=SPAM_TIMEOUT_MINUTES), reason="سبام"
-                    )
-                    await message.channel.send(
-                        f"🚫 {message.author.mention} سبام! أخذ تايم أوت {SPAM_TIMEOUT_MINUTES} دقايق."
-                    )
-                except discord.Forbidden:
-                    pass
-                return
-
-    # ----- رد مياو -----
-    if "مياو" in message.content:
-        await message.reply("احذف احذف لاحد يشوفك هههههههه")
-
-    # ----- النقطة -----
+    # ----- النقطة (لها نظام خاص، ما تدخل في السبام) -----
     if message.content.strip() == ".":
         uid = message.author.id
         count = dot_count.get(uid, 0) + 1
@@ -99,6 +77,37 @@ async def on_message(message):
                 await message.channel.send("ما أقدر أعطيه تايم، رتبتي أقل منه أو ما عندي صلاحية.")
             dot_count[uid] = 0
 
+        await bot.process_commands(message)
+        return
+
+    # ----- أي رسالة غير النقطة تصفّر عداد النقطة -----
+    dot_count.pop(message.author.id, None)
+
+    # ----- مضاد السبام (للرسائل العادية فقط) -----
+    if message.guild and not message.author.guild_permissions.administrator:
+        content = message.content.strip().lower()
+        if content:
+            last, count = spam_track.get(message.author.id, ("", 0))
+            count = count + 1 if content == last else 1
+            spam_track[message.author.id] = (content, count)
+
+            if count >= SPAM_LIMIT:
+                spam_track[message.author.id] = ("", 0)
+                try:
+                    await message.author.timeout(
+                        timedelta(minutes=SPAM_TIMEOUT_MINUTES), reason="سبام"
+                    )
+                    await message.channel.send(
+                        f"🚫 {message.author.mention} سبام! أخذ تايم أوت {SPAM_TIMEOUT_MINUTES} دقايق."
+                    )
+                except discord.Forbidden:
+                    pass
+                return
+
+    # ----- رد مياو -----
+    if "مياو" in message.content:
+        await message.reply("احذف احذف لاحد يشوفك هههههههه")
+
     await bot.process_commands(message)
 
 
@@ -110,7 +119,7 @@ async def lock(ctx):
     overwrite = ctx.channel.overwrites_for(ctx.guild.default_role)
     overwrite.send_messages = False
     await ctx.channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
-    await ctx.send("اسكتو")
+    await ctx.send("🔒 تم قفل الشات")
 
 
 @bot.command(name="فتح")
@@ -119,7 +128,7 @@ async def unlock(ctx):
     overwrite = ctx.channel.overwrites_for(ctx.guild.default_role)
     overwrite.send_messages = None
     await ctx.channel.set_permissions(ctx.guild.default_role, overwrite=overwrite)
-    await ctx.send("تكلمو")
+    await ctx.send("🔓 تم فتح الشات")
 
 
 @bot.command(name="حذف", aliases=["مسح"])
@@ -164,7 +173,7 @@ async def kick(ctx, member: discord.Member, *, reason=None):
 @commands.has_permissions(ban_members=True)
 async def ban(ctx, member: discord.Member, *, reason=None):
     await member.ban(reason=reason)
-    await ctx.send(f"يحراام اضحكو عليه اخذ باند ههههههههههههه{member.mention}")
+    await ctx.send(f"🔨 تم حظر {member.mention}")
 
 
 @bot.command()
@@ -173,7 +182,7 @@ async def unban(ctx, user_id: int):
     try:
         user = await bot.fetch_user(user_id)
         await ctx.guild.unban(user)
-        await ctx.send(f"فكينا عوقه ")
+        await ctx.send(f"✅ تم فك الحظر عن {user}")
     except discord.NotFound:
         await ctx.send("ما لقيت هذا الشخص في قائمة المحظورين.")
 
@@ -191,6 +200,113 @@ async def unban_all(ctx):
         except discord.HTTPException:
             pass
     await msg.edit(content=f"✅ تم فك الحظر عن {count} شخص")
+
+
+# ---------------- لعبة المارد (أكيناتور) ----------------
+
+def question_embed(aki, question):
+    embed = discord.Embed(title="🧞 المارد", description=f"**{question}**", color=BLUE)
+    embed.set_footer(text=f"السؤال {aki.step + 1}")
+    return embed
+
+
+class GenieGame(discord.ui.View):
+    def __init__(self, aki, user_id):
+        super().__init__(timeout=600)
+        self.aki = aki
+        self.user_id = user_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("هذي مو لعبتك.", ephemeral=True)
+            return False
+        return True
+
+    async def answer(self, interaction: discord.Interaction, ans: str):
+        await interaction.response.defer()
+        try:
+            question = await self.aki.answer(ans)
+            if self.aki.progression >= 80 or self.aki.step >= 79:
+                return await self.show_guess(interaction)
+            await interaction.edit_original_response(embed=question_embed(self.aki, question), view=self)
+        except Exception as e:
+            await interaction.followup.send(f"صار خطأ: {e}", ephemeral=True)
+
+    async def show_guess(self, interaction: discord.Interaction):
+        guess = await self.aki.win()
+        embed = discord.Embed(
+            title=f"🧞 أظن شخصيتك هي: {guess['name']}",
+            description=guess.get("description", ""),
+            color=BLUE,
+        )
+        if guess.get("absolute_picture_path"):
+            embed.set_image(url=guess["absolute_picture_path"])
+        await interaction.edit_original_response(embed=embed, view=None)
+        self.stop()
+
+    @discord.ui.button(label="نعم", style=discord.ButtonStyle.primary, row=0)
+    async def yes(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "y")
+
+    @discord.ui.button(label="لا", style=discord.ButtonStyle.primary, row=0)
+    async def no(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "n")
+
+    @discord.ui.button(label="انا لا اعلم", style=discord.ButtonStyle.primary, row=0)
+    async def idk(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "idk")
+
+    @discord.ui.button(label="من الممكن", style=discord.ButtonStyle.primary, row=1)
+    async def probably(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "p")
+
+    @discord.ui.button(label="الظاهر لا", style=discord.ButtonStyle.primary, row=1)
+    async def probably_not(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.answer(interaction, "pn")
+
+    @discord.ui.button(label="Back", style=discord.ButtonStyle.danger, row=2)
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer()
+        try:
+            question = await self.aki.back()
+            await interaction.edit_original_response(embed=question_embed(self.aki, question), view=self)
+        except Exception:
+            await interaction.followup.send("ما تقدر ترجع أكثر من كذا.", ephemeral=True)
+
+    @discord.ui.button(label="Stop", style=discord.ButtonStyle.danger, row=2)
+    async def stop_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(content="🛑 تم إيقاف اللعبة.", embed=None, view=None)
+        self.stop()
+
+
+class GenieStart(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="ابدأ اللعبة", style=discord.ButtonStyle.success, emoji="🧞", custom_id="genie_start")
+    async def start(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            aki = Akinator()
+            question = await aki.start_game(language="ar")
+        except Exception as e:
+            return await interaction.followup.send(f"ما قدرت أبدأ اللعبة: {e}", ephemeral=True)
+
+        await interaction.followup.send(
+            embed=question_embed(aki, question),
+            view=GenieGame(aki, interaction.user.id),
+            ephemeral=True,
+        )
+
+
+@bot.command(name="مارد")
+async def genie(ctx):
+    embed = discord.Embed(
+        title="🧞 المارد",
+        description="فكّر في شخصية وأنا أخمّنها لك!\nاضغط **ابدأ اللعبة** وجاوب على الأسئلة، والأسئلة ما يشوفها غيرك.",
+        color=BLUE,
+    )
+    await ctx.send(embed=embed, view=GenieStart())
 
 
 # ---------------- نظام الستيكر ----------------
@@ -260,8 +376,8 @@ async def sticker(ctx, *, name="sticker"):
 class StickerNameModal(discord.ui.Modal, title="طلب ستيكر"):
     sticker_name = discord.ui.TextInput(label="اسم الستيكر", max_length=30)
     image_url = discord.ui.TextInput(
-        label="رابط الصورة ",
-        placeholder="الصق الرابط هنا",
+        label="رابط الصورة (اختياري)",
+        placeholder="الصق الرابط هنا، أو اتركه فاضي وأرسل الصورة",
         required=False,
         max_length=500,
     )
